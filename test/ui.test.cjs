@@ -133,11 +133,13 @@ test('tray action, setting and compact empty state',async()=>{
  assert.equal(state.tray,false)
 })
 
-test('console tab lists sessions, asks for approval and renders the shell picker',async()=>{
- const nodes={},handlers={},intervals=[],calls=[]
- const node=()=>({innerHTML:'',textContent:'',className:'',value:'',disabled:false,dataset:{},children:[],classList:{toggle(){}},setAttribute(){},
-   appendChild(el){this.children.push(el)},removeChild(el){const i=this.children.indexOf(el);if(i>=0)this.children.splice(i,1)},get firstChild(){return this.children[0]||null}})
+test('obfuscated UI lists sessions, asks for approval and renders the shell picker',async()=>{
+ const nodes={},listeners={},intervals=[],calls=[]
+ const node=()=>({id:'',innerHTML:'',textContent:'',className:'',value:'',disabled:false,dataset:{},children:[],classList:{toggle(){},add(){}},setAttribute(){},
+   appendChild(el){this.children.push(el);if(el.id)nodes['#'+el.id]=el},removeChild(el){const i=this.children.indexOf(el);if(i>=0)this.children.splice(i,1)},get firstChild(){return this.children[0]||null}})
  const querySelector=s=>nodes[s]??=node()
+ const approval=node();approval.id='approval';nodes['#approval']=approval
+ const head=node(),body=node()
  let event,state={sessions:[{ref:'26.2.3.5/'+'a'.repeat(32),id:'a'.repeat(32),host:'26.2.3.5',port:48173,user:'bob',hostName:'PC-B'}],host:null,client:null,elevated:false,online:true,user:'alice',hostName:'PC-A',warning:''}
  const pearl={
    auto:async()=>({name:'PearlSociety',ip:'26.0.0.1'}),
@@ -152,12 +154,16 @@ test('console tab lists sessions, asks for approval and renders the shell picker
    restartAsAdmin:async()=>{calls.push('restart')},
    onConsole(fn){event=fn}
  }
- const ctx={document:{querySelector,createElement:()=>({className:'',textContent:''}),documentElement:querySelector('html'),addEventListener:(k,fn)=>handlers[k]=fn},
-   window:{pearl},localStorage:{},matchMedia:()=>({matches:false}),setTimeout:queueMicrotask,setInterval(fn){intervals.push(fn);return fn},clearTimeout(){}}
- vm.runInNewContext(fs.readFileSync('ui/app.js','utf8'),ctx)
+ const document={querySelector,getElementById:id=>nodes['#'+id]||null,createElement:()=>node(),documentElement:querySelector('html'),head,body,
+   addEventListener:(k,fn)=>{listeners[k]??=[];listeners[k].push(fn)}}
+ const ctx={document,window:{pearl},localStorage:{},matchMedia:()=>({matches:false}),setTimeout:queueMicrotask,setInterval(fn){intervals.push(fn);return fn},clearTimeout(){}}
+ vm.createContext(ctx)
+ vm.runInContext(fs.readFileSync('ui/app.js','utf8'),ctx)
+ vm.runInContext(fs.readFileSync('ui/klhy-ui.js','utf8'),ctx)
+ const fire=async(kind,target)=>{for(const fn of listeners[kind]||[])await fn(target)}
+ const click=action=>fire('click',{target:{closest:()=>({dataset:{do:action}})}})
  await new Promise(setImmediate)
- await handlers.click({target:{closest:()=>({dataset:{do:'tab-console'}})}})
- intervals[0]()
+ await click('tab-klhy')
  await new Promise(setImmediate)
  assert.match(querySelector('#consoleHost').innerHTML,/Abrir sessão/)
  assert.match(querySelector('#consoleHost').innerHTML,/Reiniciar como administrador/)
@@ -167,7 +173,7 @@ test('console tab lists sessions, asks for approval and renders the shell picker
  assert.equal(querySelector('#approval').className,'show')
  assert.match(querySelector('#approval').innerHTML,/bob/)
  assert.match(querySelector('#approval').innerHTML,/pode aceder ao seu computador via linha de comandos\?/)
- await handlers.click({target:{closest:()=>({dataset:{do:'console-allow-req1'}})}})
+ await click('console-allow-req1')
  const approved=calls.find(x=>x&&x.id==='req1')
  assert.equal(approved?.allow,true)
  const session=state.sessions[0]
@@ -175,10 +181,10 @@ test('console tab lists sessions, asks for approval and renders the shell picker
  event({type:'joined',session,user:'bob',hostName:'PC-B'})
  assert.match(querySelector('#consoleClient').innerHTML,/name="shell" value="powershell"/)
  assert.match(querySelector('#consoleClient').innerHTML,/name="shell" value="cmd"/)
- await handlers.change({target:{name:'shell',value:'cmd'}})
+ await fire('change',{target:{name:'shell',value:'cmd'}})
  assert.equal(ctx.localStorage.consoleShell,'cmd')
  querySelector('#termInput').value='echo hi'
- handlers.keydown({target:{id:'termInput'},key:'Enter',preventDefault(){}})
+ await fire('keydown',{target:{id:'termInput'},key:'Enter',preventDefault(){}})
  await new Promise(setImmediate)
  const exec=calls.find(x=>x&&x.shell)
  assert.equal(exec?.shell,'cmd')

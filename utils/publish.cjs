@@ -16,8 +16,8 @@ const source=path.join(root,'.local','github-source')
 const url='https://github.com/'+repo+'.git'
 const git=(...args)=>execFileSync('git',['-c','credential.helper=','-c','credential.helper=!gh auth git-credential','-c','core.autocrlf=false',...args],{cwd:source,encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim()
 const files=['.gitignore','.npmrc','README.md','FRIENDS.txt','Publish-Sherex-Pearl.cmd','package.json','package-lock.json','update-config.json','join.txt',
- 'destination.cjs','sharing.cjs','settings.cjs','main.cjs','radmin.cjs','updates.cjs','helper.cjs','preload.cjs','bootstrap.cjs','transfer.cjs','magnet.cjs','console.cjs',
- 'ui/index.html','ui/notice.html','ui/notice.cjs','ui/app.js','ui/style.css','ui/pearl.ico','ui/pearl.png',
+ 'destination.cjs','sharing.cjs','settings.cjs','main.cjs','radmin.cjs','updates.cjs','helper.cjs','preload.cjs','bootstrap.cjs','transfer.cjs','magnet.cjs','klhy.cjs',
+ 'ui/index.html','ui/notice.html','ui/notice.cjs','ui/klhy-ui.js','ui/app.js','ui/style.css','ui/pearl.ico','ui/pearl.png',
  'utils/build.cjs','utils/freeze.cjs','utils/icon.py','utils/network.py','utils/pearl_helper.py','utils/publish.cjs','utils/release.cjs',
  'utils/radmin_create_network.py','utils/webtorrent-fix.cjs','utils/tcp-only/index.js','utils/tcp-only/package.json',
  ...fs.readdirSync(path.join(root,'test')).filter(n=>/^[\w.-]+\.(cjs|py)$/.test(n)).map(n=>'test/'+n)]

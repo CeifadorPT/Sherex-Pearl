@@ -2,7 +2,7 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const {EventEmitter}=require('node:events')
 const {duplexPair}=require('node:stream')
-const remote=require('../console.cjs')
+const remote=require('../klhy.cjs')
 const {port,ttl,areaFor,splitText}=remote
 
 function network(t){

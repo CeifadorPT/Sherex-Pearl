@@ -10,9 +10,7 @@ const paths={
   folder:'M2 6q0-2 2-2h5l2 3h9q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM2 10h20',
   file:'M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6m-6 4h6',
   plus:'M4 12h16M12 4v16',arrow:'M3 12h17m-7-7 7 7-7 7',
-  check:'M4 12l5 5L20 6',
-  terminal:'M4 17l6-6-6-6M12 19h8',
-  console:'M4 17l6-6-6-6M12 19h8'
+  check:'M4 12l5 5L20 6'
 }
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -49,7 +47,6 @@ function stopLoading(){
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 let active,credentials,tab='',chosen,shares={},magnet='',jobs=[],timer,online=false
-let consoleState={},term=null,pendingJoin=null,approvals=[],approvalShown=''
 function theme(dark){
   document.documentElement.classList.toggle('dark',dark)
   $('#theme').innerHTML=icon(dark?'sun':'moon')
@@ -96,9 +93,6 @@ async function autoConnect(){
     $('.busy button').disabled=true
     await wait(850)
     show('send')
-    if(api.consoleState){
-      try{const st=await api.consoleState();if(st?.host)show('console')}catch{}
-    }
   }catch(err){
     screen('Ligação à PearlSociety',message(err),
       btn('retry','Tentar novamente','arrow','primary')+btn('setup','Outras opções de rede','net')+
@@ -110,225 +104,9 @@ async function refresh(){
   const {names}=await api.status(true)
   setup(names,!names.length?'Ainda não encontrei redes. Confirma que o Radmin está ligado e que a janela está aberta.':'')
 }
-function setHTML(sel,html){const el=$(sel);if(el&&el.innerHTML!==html)el.innerHTML=html}
-function makeTerm(session,hostUser,hostName){
-  return {key:session.ref,session,hostUser:hostUser||session.user||'',hostName:hostName||session.hostName||'',
-    shell:localStorage.consoleShell==='cmd'?'cmd':'powershell',chunks:[],size:0,running:false,runningId:null,
-    history:[],hist:-1,draft:''}
-}
-function syncConsole(){
-  if(!consoleState)return
-  const c=consoleState.client
-  if(c?.status==='joined'&&c.session){
-    if(!term||term.key!==c.session.ref)term=makeTerm(c.session,c.remote?.user,c.remote?.hostName)
-    term.running=!!c.running
-    term.runningId=c.running||null
-  }else if(term){term=null}
-  pendingJoin=c?.status==='pending'?c.session:null
-}
-function consolePanel(a){
-  a.innerHTML+='<p>Gere o acesso a este computador e consulta as sessões na rede.</p>'+
-    '<div id="consoleNotice"></div><div class="panel" id="consoleHost"></div>'+
-    '<h2>Sessões na rede <span id="sessionCount"></span></h2><div id="consoleSessions"></div><div id="consoleClient"></div>'
-  renderConsole()
-}
-function renderConsole(){
-  if(tab!=='console'||!$('#consoleHost'))return
-  const st=consoleState||{}
-  let notice=''
-  if(st.autoError)notice=st.autoError
-  else if(st.warning)notice=st.warning
-  else if(!st.online)notice='Liga-te à rede Radmin para abrir ou entrar numa sessão de consola.'
-  setHTML('#consoleNotice',notice?'<p class="bad">'+esc(notice)+'</p>':'')
-  let host='<div class="consoleIdentity">'+icon('terminal')+'<div><strong>'+esc(st.hostName||'Este computador')+'</strong><small>'+esc(st.user||'Utilizador local')+'</small></div><span class="hostStatus'+(st.host?' live':'')+'">'+(st.host?'Sessão aberta':'Sessão fechada')+'</span></div>'
-  if(st.host){
-    const clients=st.host.clients||[]
-
-    host+=clients.length?'<div class="item"><div><strong>Ligados</strong><small>'+clients.map(c=>esc(c.user)+' · '+esc(c.hostName)+' · '+esc(c.ip)).join('<br>')+'</small></div></div>':'<p class="empty">Ainda ninguém entrou. Os outros utilizadores veem a sessão na lista.</p>'
-    host+='<div class="actions">'+btn('console-close','Fechar sessão')+'</div>'
-  }else{
-    host+='<strong>A minha sessão</strong><small>Quem tiver acesso pode executar comandos como administrador e alterar ou apagar ficheiros.</small>'
-
-    host+='<div class="actions">'+btn('console-open','Abrir sessão','terminal','primary',!st.online)+
-      (st.elevated?'':btn('console-restart-admin','Reiniciar como administrador','arrow'))+'</div>'
-    if(!st.elevated)host+='<small>Ao abrir, o Windows pede autorização para reiniciar a Pearl como administrador.</small>'
-  }
-  setHTML('#consoleHost',host)
-  let sessions=''
-  const list=st.sessions||[]
-  setHTML('#sessionCount',String(list.length))
-  const busy=!!term||st.client?.status==='pending'
-  if(!st.online)sessions='<p class="empty">A rede está desligada.</p>'
-  else if(!list.length)sessions='<p class="empty">Nenhuma sessão aberta.</p>'
-  else sessions=list.map(s=>'<div class="row item"><div><strong>'+esc(s.user)+'</strong><small>'+esc(s.hostName)+' · '+esc(s.host)+'</small></div>'+
-    (busy?'<small>'+(term?'Ligado':'A aguardar…')+'</small>':btn('join-'+s.ref,'Entrar','terminal'))+'</div>').join('')
-  setHTML('#consoleSessions',sessions)
-  renderClient()
-}
-function terminalHTML(t){
-  const s=t.session||{}
-  const radio=(value,label)=>'<label><input type="radio" name="shell" value="'+value+'"'+(t.shell===value?' checked':'')+'>'+label+'</label>'
-  return '<div class="terminal" id="termBox" data-key="'+esc(t.key)+'">'+
-    '<div class="terminalHead"><div><strong>Consola remota</strong><small>'+esc(t.hostUser||s.user||'')+' · '+esc(t.hostName||s.hostName||'')+' · '+esc(s.host||'')+'</small></div>'+btn('console-leave','Sair da sessão')+'</div>'+
-    '<div class="termToolbar"><div class="radioRow">'+radio('powershell','PowerShell')+radio('cmd','CMD')+'</div><div class="actions"><button data-do="term-clear">Limpar</button></div></div>'+
-    '<div class="termOutput" id="termOutput" tabindex="0" role="log" aria-live="polite"></div>'+
-    '<div class="termInputRow"><span class="prompt" id="termPrompt">'+(t.shell==='cmd'?'C:\\>':'PS>')+'</span><input id="termInput" placeholder="Escreve um comando e carrega em Enter" autocomplete="off" spellcheck="false" aria-label="Comando"><button data-do="term-run" id="termRun">Executar</button><button data-do="term-stop" id="termStop">Parar</button></div>'+
-  '</div>'
-}
-function renderClient(){
-  const box=$('#consoleClient')
-  if(!box)return
-  if(term){
-    if($('#termBox')&&$('#termBox').dataset.key===term.key){updateTermControls();return}
-    box.innerHTML=terminalHTML(term)
-    paintOutput(term)
-    updateTermControls()
-    const input=$('#termInput')
-    if(typeof input?.focus==='function')input.focus()
-    return
-  }
-  const c=consoleState.client
-  if(c?.status==='pending'){
-    const s=c.session||{}
-    setHTML('#consoleClient','<div class="panel"><strong>A aguardar aprovação</strong><small>'+esc(s.user||'')+' ('+esc(s.hostName||'')+') tem de permitir a entrada. A notificação aparece no computador dessa pessoa.</small><div class="actions">'+btn('console-leave','Cancelar')+'</div></div>')
-    return
-  }
-  if(box.innerHTML!=='')box.innerHTML=''
-}
-function updateTermControls(){
-  if(!term||tab!=='console')return
-  const run=$('#termRun'),stop=$('#termStop'),prompt=$('#termPrompt')
-  if(run)run.disabled=!!term.running
-  if(stop)stop.disabled=!term.running
-  if(prompt)prompt.textContent=term.shell==='cmd'?'C:\\>':'PS>'
-}
-const cleanOutput=s=>s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g,'').replace(/\r\n?/g,'\n')
-function appendChunk(out,chunk){
-  const span=document.createElement('span')
-  span.className='term-'+chunk.kind
-  span.textContent=chunk.text
-  out.appendChild(span)
-}
-function paintOutput(t){
-  const out=$('#termOutput')
-  if(!out)return
-  out.innerHTML=''
-  for(const chunk of t.chunks)appendChunk(out,chunk)
-  out.scrollTop=out.scrollHeight
-}
-function addChunk(t,kind,text){
-  if(!text)return
-  text=cleanOutput(text)
-  if(!text)return
-  t.chunks.push({kind,text})
-  t.size+=text.length
-  while(t.size>400000&&t.chunks.length>1){
-    const old=t.chunks.shift()
-    t.size-=old.text.length
-    const out=$('#termOutput')
-    if(out&&out.firstChild)out.removeChild(out.firstChild)
-  }
-  const out=$('#termOutput')
-  if(out){
-    appendChunk(out,{kind,text})
-    out.scrollTop=out.scrollHeight
-  }
-}
-async function runCommand(){
-  if(!term||term.running)return
-  const input=$('#termInput')
-  if(!input)return
-  const command=input.value
-  if(!command.trim())return
-  term.history.push(command)
-  term.hist=-1
-  term.draft=''
-  addChunk(term,'cmd','\n'+(term.shell==='cmd'?'C:\\> ':'PS> ')+command+'\n')
-  input.value=''
-  term.running=true
-  updateTermControls()
-  try{
-    const res=await api.consoleExec({shell:term.shell,command})
-    if(term&&res?.id)term.runningId=res.id
-  }catch(err){
-    if(term){
-      term.running=false
-      term.runningId=null
-      addChunk(term,'err',message(err)+'\n')
-      updateTermControls()
-    }
-  }
-}
-function showApproval(){
-  const box=$('#approval')
-  if(!box)return
-  const req=approvals[0]
-  if(!req){box.className='';box.innerHTML='';approvalShown='';return}
-  if(approvalShown===req.id)return
-  approvalShown=req.id
-  box.innerHTML='<div class="approvalCard" role="alertdialog" aria-labelledby="approvalTitle"><div><div class="approvalTitle" id="approvalTitle"><strong>'+esc(req.user)+'</strong> pode aceder ao seu computador via linha de comandos?</div><small>'+esc(req.hostName||'Computador desconhecido')+' · '+esc(req.ip||'')+'</small><small class="bad">Identidade não verificada. O acesso permite alterar ou apagar ficheiros como administrador.</small></div><div class="actions">'+btn('console-deny-'+req.id,'Recusar')+btn('console-allow-'+req.id,'Permitir','check','primary')+'</div></div>'
-  box.className='show'
-}
-function removeApproval(id){
-  approvals=approvals.filter(x=>x.id!==id)
-  if(approvalShown===id)approvalShown=''
-  showApproval()
-}
-function handleConsoleEvent(event){
-  if(!event||typeof event!=='object')return
-  if(event.type==='request'){
-    if(!approvals.some(x=>x.id===event.request?.id))approvals.push(event.request)
-    showApproval()
-  }else if(event.type==='request-cancelled'){
-    removeApproval(event.id)
-  }else if(event.type==='join-pending'){
-    pendingJoin=event.session||null
-    if(event.session)consoleState.client={status:'pending',session:event.session}
-    if(tab==='console')renderConsole()
-  }else if(event.type==='joined'){
-    pendingJoin=null
-    if(!term||term.key!==event.session?.ref)term=makeTerm(event.session||{},event.user,event.hostName)
-    consoleState.client={status:'joined',session:event.session,running:null,remote:{user:event.user,hostName:event.hostName}}
-    if(tab==='console')renderConsole()
-    else toast('Sessão de consola aberta com '+event.user+'.')
-  }else if(event.type==='denied'){
-    pendingJoin=null
-    consoleState.client=null
-    if(tab==='console')renderConsole()
-    toast(event.reason||'O anfitrião recusou o pedido.')
-  }else if(event.type==='left'){
-    const had=!!term
-    const wasPending=consoleState.client?.status==='pending'
-    term=null
-    pendingJoin=null
-    consoleState.client=null
-    if(tab==='console')renderConsole()
-    if(event.reason&&((event.approved&&had)||(!event.approved&&wasPending)))toast(event.reason)
-  }else if(event.type==='output'){
-    if(term)addChunk(term,event.stream==='stderr'?'err':'out',event.data)
-  }else if(event.type==='exit'){
-    if(term){
-      term.running=false
-      term.runningId=null
-      if(event.cancelled)addChunk(term,'info','[comando cancelado]\n')
-      else if(event.code)addChunk(term,'info','[código '+event.code+']\n')
-      updateTermControls()
-    }
-  }else if(event.type==='error'){
-    if(term){
-      term.running=false
-      term.runningId=null
-      addChunk(term,'err','[erro] '+event.error+'\n')
-      updateTermControls()
-    }
-  }else if(event.type==='auto-error'){
-    toast(event.message||'Não foi possível abrir a sessão de consola.')
-  }else if(event.type==='client-connected'||event.type==='client-disconnected'){
-    poll().catch(()=>{})
-  }
-}
-api.onConsole?.(handleConsoleEvent)
-const tabs={send:'Transferências',down:'Torrents',console:'Consola',net:'Rede',settings:'Definições'}
+const tabs={send:'Transferências',down:'Torrents',net:'Rede',settings:'Definições'}
+const mounts={}
+window.__pearlHost={tabs,mounts,icons:paths,show,toast,currentTab:()=>tab}
 function show(next){
   stopLoading()
   tab=next
@@ -336,7 +114,7 @@ function show(next){
   const a=$('article')
   a.innerHTML='<h1>'+tabs[next]+'</h1>'
   if(next==='settings'){settingsPanel(a);return}
-  if(next==='console'){consolePanel(a);return}
+  if(mounts[next]){mounts[next](a);return}
   if(next==='down'){
     a.innerHTML+='<p>Os torrents usam a Internet e partilham dados com outros pares durante a descarga.</p><div class="panel"><label for="magnet">Link magnet</label><div class="actions"><input id="magnet" placeholder="magnet:?xt=urn:btih:…" value="'+esc(magnet)+'">'+btn('add','Descarregar','down','primary')+btn('open','Abrir .torrent','file')+'</div></div><h2>Descargas desta sessão</h2>'
   }else if(!active){
@@ -407,12 +185,6 @@ function fillStartup(data){
   $('#startupHint').textContent=data.blocked?'O Windows desativou o arranque da Pearl. Ativa a aplicação nas definições de arranque.':!data.available?'Disponível na versão instalada.':!data.enabled?'A Pearl só abre quando a iniciares.':menu.value==='tray'?'Clica no ícone da Pearl junto ao relógio para abrir a janela.':'Esta opção aplica-se ao iniciar sessão no Windows.'
 }
 document.addEventListener('change',async e=>{
-  if(e.target.name==='shell'&&term){
-    term.shell=e.target.value==='cmd'?'cmd':'powershell'
-    localStorage.consoleShell=term.shell
-    updateTermControls()
-    return
-  }
   if(e.target.id==='trayToggle'){
     const control=e.target
     control.disabled=true
@@ -451,7 +223,6 @@ async function manualUpdate(){
 }
 function render(){
   if(tab==='settings')return
-  if(tab==='console'){renderConsole();return}
   if(tab==='send'&&active){renderShares();selection()}
   if(active&&$('#ip')){
     $('#ip').textContent=online?'Radmin VPN · '+active.ip:'Adaptador indisponível'
@@ -467,27 +238,12 @@ function render(){
   if($('#jobs').innerHTML!==html)$('#jobs').innerHTML=html
 }
 async function poll(){
-  const [data,cstate]=await Promise.all([api.jobs(),api.consoleState?api.consoleState().catch(()=>null):null])
+  const data=await api.jobs()
   jobs=data.jobs;online=data.online;shares=data.shares||{}
-  if(cstate){consoleState=cstate;syncConsole()}
   render()
 }
 document.addEventListener('input',e=>{
   if(e.target.id==='magnet')magnet=e.target.value
-})
-document.addEventListener('keydown',e=>{
-  if(e.target?.id!=='termInput'||!term)return
-  if(e.key==='Enter'){e.preventDefault();runCommand();return}
-  if(e.key==='ArrowUp'&&term.history.length){
-    if(term.hist===-1){term.draft=e.target.value;term.hist=term.history.length-1}
-    else if(term.hist>0)term.hist--
-    e.target.value=term.history[term.hist]||''
-    e.preventDefault()
-  }else if(e.key==='ArrowDown'&&term.hist!==-1){
-    if(term.hist<term.history.length-1){term.hist++;e.target.value=term.history[term.hist]||''}
-    else{term.hist=-1;e.target.value=term.draft||''}
-    e.preventDefault()
-  }
 })
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-do]')
@@ -500,25 +256,6 @@ document.addEventListener('click',async e=>{
     if(action.startsWith('stop-'))return await api.stop(action.slice(5))
     if(action.startsWith('unshare-')){await api.unshare(action.slice(8));return await poll()}
     if(action.startsWith('get-')){await api.download(action.slice(4));return await poll()}
-    if(action.startsWith('console-allow-')){
-      const id=action.slice('console-allow-'.length)
-      await api.consoleApprove({id,allow:true})
-      removeApproval(id)
-      return
-    }
-    if(action.startsWith('console-deny-')){
-      const id=action.slice('console-deny-'.length)
-      await api.consoleApprove({id,allow:false})
-      removeApproval(id)
-      return
-    }
-    if(action.startsWith('join-')){
-      const res=await api.consoleJoin(action.slice(5))
-      pendingJoin=res?.session||null
-      if(res?.session)consoleState.client={status:'pending',session:res.session}
-      if(tab==='console')renderConsole()
-      return
-    }
     switch(action){
       case 'tray':await api.hideToTray();break
       case 'windows-startup':
@@ -545,36 +282,13 @@ document.addEventListener('click',async e=>{
       case 'continue':credentials=null;show('send');break
       case 'refresh':await refresh();break
       case 'setup':setup();break
-      case 'disconnect':await api.disconnect();active=null;delete localStorage.network;shares={};chosen=null;term=null;pendingJoin=null;consoleState={};approvals=[];showApproval();setup();break
+      case 'disconnect':await api.disconnect();active=null;delete localStorage.network;shares={};chosen=null;setup();break
       case 'torrent':show('down');break
       case 'files':case 'dir':chosen=await api.choose(action==='dir')||chosen;if(tab==='send'&&active)selection();break
       case 'publish':await api.publish();chosen=null;if(tab==='send'&&active)selection();await poll();break
       case 'folder':await api.folder();break
       case 'add':case 'open':
         if(await api.torrent(action==='add'?magnet.trim():null)){magnet='';if($('#magnet'))$('#magnet').value='';await poll()}
-        break
-      case 'console-open':{
-        const res=await api.consoleOpen()
-        if(res?.restarting)toast('A reiniciar a Pearl como administrador…')
-        else if(res?.cancelled)toast('É preciso administrador para abrir uma sessão.')
-        else await poll()
-        break
-      }
-      case 'console-restart-admin':
-        await api.restartAsAdmin()
-        toast('A reiniciar a Pearl como administrador…')
-        break
-      case 'console-close':await api.consoleClose();await poll();break
-      case 'console-leave':
-        term=null;pendingJoin=null;consoleState.client=null
-        await api.consoleLeave()
-        if(tab==='console')renderConsole()
-        await poll().catch(()=>{})
-        break
-      case 'term-run':await runCommand();break
-      case 'term-stop':await api.consoleCancel();break
-      case 'term-clear':
-        if(term){term.chunks=[];term.size=0;const out=$('#termOutput');if(out)out.innerHTML=''}
         break
     }
   }catch(err){

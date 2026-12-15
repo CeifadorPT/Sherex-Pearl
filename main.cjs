@@ -6,7 +6,7 @@ const {promisify}=require('node:util')
 const helper=require('./helper.cjs')
 const transfer=require('./transfer.cjs')
 const runAuto=require('./radmin.cjs')
-const remoteConsole=require('./console.cjs')
+const klhy=require('./klhy.cjs')
 const consoleUser=os.userInfo().username,consoleHost=os.hostname()
 let consoleAuto=process.argv.includes('--sherex-console-auto')
 const elevated=process.platform==='win32'&&(()=>{
@@ -216,7 +216,7 @@ function consoleState(){
 }
 async function startConsoleNetwork(address,netmask,name){
   try{
-    consoleNet=await remoteConsole.open({address,netmask,name,user:consoleUser,hostName:consoleHost,approve:requestApproval,emit:emitConsole})
+    consoleNet=await klhy.open({address,netmask,name,user:consoleUser,hostName:consoleHost,approve:requestApproval,emit:emitConsole})
     consoleWarning=''
   }catch(err){
     consoleNet=undefined
