@@ -1,0 +1,26 @@
+{
+  "name": "sherex-pearl",
+  "productName": "Sherex Pearl",
+  "version": "0.2.1",
+  "private": true,
+  "main": "bootstrap.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "postinstall": "node utils/webtorrent-fix.cjs",
+    "build": "npm run freeze && node utils/build.cjs",
+    "freeze": "node utils/freeze.cjs",
+    "release": "node utils/release.cjs",
+    "publish:github": "node utils/publish.cjs",
+    "pack": "node utils/build.cjs"
+  },
+  "dependencies": {
+    "webtorrent": "2.8.5"
+  },
+  "devDependencies": {
+    "electron": "38.8.6"
+  },
+  "overrides": {
+    "webrtc-polyfill": "file:./utils/tcp-only"
+  }
+}

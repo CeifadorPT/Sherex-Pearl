@@ -1,0 +1,6 @@
+const path=require('node:path')
+const {app}=require('electron')
+const {installed}=require('./updates.cjs')
+const folder=path.join(app.getPath('userData'),'releases')
+const selected=app.isPackaged&&installed(folder,require('./package.json').version)
+require(path.join(selected||__dirname,'main.cjs'))

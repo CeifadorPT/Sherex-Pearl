@@ -1,0 +1,32 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os')
+test('local torrent metadata and storage',{timeout:15000},async t=>{
+ const {default:W}=await import('webtorrent')
+ const opts={tracker:false,dht:false,lsd:false,natUpnp:false,natPmp:false,utp:false}
+ const a=new W(opts),b=new W(opts)
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'pearl-bt-'))
+ t.after(async()=>{
+   await Promise.all([a,b].map(c=>new Promise(r=>c.destroy(r))))
+   await fs.rm(dir,{recursive:true,force:true})
+ })
+ const file=path.join(dir,'pearl.txt')
+ await fs.writeFile(file,'Pearl Society')
+ const seed=await new Promise((resolve,reject)=>a.seed(file,resolve).on('error',reject))
+ const dest=path.join(dir,'received')
+ await new Promise((resolve,reject)=>{
+   const download=b.add(seed.torrentFile,{path:dest})
+   download.once('error',reject).once('done',resolve)
+   download.once('ready',()=>download.load(require('node:fs').createReadStream(file),err=>{if(err)reject(err)}))
+ })
+ assert.equal(await fs.readFile(path.join(dest,'pearl.txt'),'utf8'),'Pearl Society')
+})
+test('magnet preserves the hash and tracker, drops web seeds',async()=>{
+ const magnet=require('../magnet.cjs')
+ const {default:parse}=await import('parse-torrent')
+ const hash='ab'.repeat(20)
+ const parsed=await parse(magnet('magnet:?xt=urn%3Abtih%3A'+hash+'&tr=udp%3A%2F%2Fexample.org%3A80&xs=https://example.org/file'))
+ assert.equal(parsed.infoHash,hash)
+ assert.deepEqual(parsed.announce,['udp://example.org:80'])
+ assert.equal(parsed.xs,undefined)
+ assert.throws(()=>magnet('magnet:?xt=invalid'))
+})

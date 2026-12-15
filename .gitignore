@@ -1,0 +1,10 @@
+node_modules/
+.taste-skill/
+__pycache__/
+*.log
+.local/
+*.zip
+dist/
+*.dpapi
+.signing/
+releases/

@@ -1,0 +1,9 @@
+Sherex Pearl · Windows 10/11 x64
+
+Extrai a pasta completa para um local onde possas gravar ficheiros.
+Instala o Radmin VPN, abre-o em inglês e confirma que o serviço está ativo.
+Abre Sherex Pearl.exe. O Python e as dependências já estão incluídos.
+A Pearl procura atualizações no GitHub ao abrir e tenta ligar-se à PearlSociety.
+
+A palavra-passe de entrada é pública. Confirma a origem de cada envio antes de aceitar.
+As transferências recebidas ficam em Downloads/Sherex Pearl.
