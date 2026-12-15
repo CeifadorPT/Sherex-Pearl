@@ -10,11 +10,11 @@ if errorlevel 1 (
 )
 node utils\publish.cjs
 if errorlevel 1 goto failed
-echo Release published.
+echo Release check complete.
 pause
 exit /b 0
 :failed
-echo Publishing failed. Check your connection and the active GitHub account.
+echo Publishing stopped. See the specific error above.
 pause
 exit /b 1
 

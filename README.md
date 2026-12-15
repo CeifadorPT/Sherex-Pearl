@@ -71,3 +71,8 @@ Publish-Sherex-Pearl.cmd also publishes the prepared version using GitHub CLI.
 It creates CeifadorPT/Sherex-Pearl if missing, pushes the source and shared invite,
 then attaches both signed-manifest archive targets to the tagged release.
 The publishing checkout lives in .local/github-source. Preserve it for future pushes.
+
+You can run the publisher again for the same tag. It compares all three assets by
+SHA-256, adds missing files and publishes a complete draft. It never replaces
+existing release files. If a signed build differs from a published version, bump
+the version and rebuild. Repeated publication of matching files is a successful check.

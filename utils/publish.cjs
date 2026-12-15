@@ -50,10 +50,73 @@ function publish(){
  if(existing&&(existing.nameWithOwner.toLowerCase()!==repo.toLowerCase()||existing.visibility!=='PUBLIC'))throw Error('Unexpected repository or visibility')
  git('push','-u','origin','HEAD:refs/heads/main')
  const commit=git('rev-parse','HEAD')
- console.log(gh('release','create','v'+version,'--target',commit,'--repo',repo,'--title','Sherex Pearl '+version,'--notes',
- 'Download Sherex-Pearl-Windows-x64.zip for first installation. Extract the complete folder and open Sherex Pearl.exe. Radmin VPN must be installed. The shared network invite is public. Sherex-Pearl.zip is for automatic updates only.',full,file,manifest))
+ const result=syncRelease({run:gh,tag:'v'+version,repository:repo,commit,paths:[full,file,manifest]})
+ console.log(result.status+': '+result.url)
 }
-try{
- prepare()
- if(!process.argv.includes('--prepare-only'))publish()
-}catch(err){console.error(err.message);process.exitCode=1}
+function syncRelease({run,tag,repository,commit,paths,digest=hash}){
+ const options=['--repo',repository]
+ const api='repos/'+repository+'/releases'
+ // A successful, empty list is different from a failed lookup. Include draft releases.
+ function lookup(){
+   const data=run('api',api+'?per_page=100','--paginate','--jq',
+     '.[] | select(.tag_name == '+JSON.stringify(tag)+') | {id,tag_name,draft,prerelease,immutable,html_url}').trim()
+   if(!data)return null
+   const release=JSON.parse(data)
+   if(release.tag_name!==tag||!Number.isSafeInteger(release.id))throw Error('Unexpected release response')
+   if(release.prerelease)throw Error(tag+' is marked as a prerelease. Check the release in GitHub before publishing.')
+   return release
+ }
+ function remoteHash(asset){
+   if(/^sha256:[a-f0-9]{64}$/i.test(asset.digest||''))return asset.digest.slice(7).toLowerCase()
+   // Older assets sometimes have no digest. Verify a temporary copy instead.
+   const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'sherex-check-'))
+   const target=path.join(temp,asset.name)
+   try{
+     run('release','download',tag,...options,'--pattern',asset.name,'--dir',temp)
+     return digest(target)
+   }finally{
+     fs.rmSync(target,{force:true})
+     fs.rmdirSync(temp)
+   }
+ }
+ const expected=paths.map(p=>({p,name:path.basename(p),sha:digest(p)}))
+ function missing(release){
+   const assets=JSON.parse(run('api',api+'/'+release.id+'/assets?per_page=100','--paginate','--slurp')).flat()
+   return expected.filter(entry=>{
+     const asset=assets.find(a=>a.name===entry.name)
+     if(!asset)return true
+     if(asset.state!=='uploaded')throw Error('GitHub has an unfinished upload for '+entry.name+'. Check the release assets before retrying.')
+     if(remoteHash(asset)!==entry.sha)throw Error(tag+' already contains a different '+entry.name+'. No assets replaced. For changed files, build and sign a new version.')
+     return false
+   })
+ }
+ let release=lookup()
+ const created=!release
+ if(!release){
+   run('release','create',tag,...options,'--draft','--target',commit,'--title','Sherex Pearl '+tag.slice(1),'--notes',
+    'Download Sherex-Pearl-Windows-x64.zip for first installation. Extract the complete folder and open Sherex Pearl.exe. Radmin VPN must be installed. The shared network invite is public. Sherex-Pearl.zip is for automatic updates only.')
+   release=lookup()
+   if(!release)throw Error('The draft is not yet visible. Run the publisher again to resume.')
+ }
+ const pending=missing(release)
+ if(pending.length&&release.immutable)throw Error(tag+' is immutable. Publish a new version to add the missing files.')
+ // Never replace an existing asset. Publish the manifest last.
+ for(const entry of pending)run('release','upload',tag,...options,entry.p)
+ if(pending.length&&missing(release).length)throw Error('Some assets are still missing. Run the publisher again to resume.')
+ if(release.draft){
+   run('release','edit',tag,...options,'--draft=false')
+   const live=lookup()
+   if(!live||live.draft)throw Error('Release publication not confirmed. Retry to verify.')
+   release=live
+   return {status:created?'Published':'Resumed and published',url:release.html_url}
+ }
+ return {status:pending.length?'Completed missing assets':'Already published and verified',url:release.html_url}
+}
+
+module.exports={syncRelease}
+if(require.main===module){
+ try{
+   prepare()
+   if(!process.argv.includes('--prepare-only'))publish()
+ }catch(err){console.error(err.message);process.exitCode=1}
+}
