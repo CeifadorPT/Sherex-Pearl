@@ -109,10 +109,18 @@ async function auto(){
   if(result.name?.toLowerCase()!=='pearlsociety')throw Error(errors[result.error]||'Não foi possível confirmar a PearlSociety no Radmin.')
   return connect(result.name,true)
 }
-const {loginSettings,launchMode,display}=require('./settings.cjs')
+const {loginSettings,launchMode,display,bindMinimize}=require('./settings.cjs')
 const startup=loginSettings(app)
 const version=require('./package.json').version
 let checking,prepared,tray
+let minimizeToTray=true
+const trayPreference=()=>path.join(app.getPath('userData'),'minimize-to-tray.json')
+async function saveTray(value){
+  if(typeof value!=='boolean')throw Error('Opção inválida.')
+  await fs.writeFile(trayPreference(),JSON.stringify(value))
+  minimizeToTray=value
+  return value
+}
 function bringForward(){
   if(!win||win.isDestroyed())return
   if(win.isMinimized())win.restore()
@@ -120,7 +128,7 @@ function bringForward(){
   win.focus()
 }
 function makeTray(){
-  if(tray)return
+  if(tray&&!tray.isDestroyed())return
   const item=new Tray(path.join(__dirname,'ui','pearl.ico'))
   item.setToolTip('Sherex Pearl')
   item.setContextMenu(Menu.buildFromTemplate([
@@ -162,7 +170,10 @@ async function checkUpdates(manual=false){
   return false
 }
 const actions={
-  settings:()=>({version,startup:startup.read(),prepared}),
+  settings:()=>({version,startup:startup.read(),prepared,minimizeToTray}),
+  saveTray,
+  hideToTray(){makeTray();win.hide()},
+  startupOptions:()=>shell.openExternal('ms-settings:startupapps'),
   saveStartup:options=>startup.save(options),
   manualUpdate:()=>checkUpdates(true),restartUpdate,
   update:()=>checkUpdates(false),skipUpdate:()=>checking?.abort(),
@@ -205,7 +216,8 @@ const actions={
 }
 if(!app.isPackaged&&process.argv.includes('--preview'))app.setPath('userData',path.resolve('.local/profile'))
 if(!app.requestSingleInstanceLock())app.quit()
-else app.whenReady().then(()=>{
+else app.whenReady().then(async()=>{
+  minimizeToTray=(await fs.readFile(trayPreference(),'utf8').catch(()=>''))!=='false'
   for(const [name,fn] of Object.entries(actions))ipcMain.handle(name,async(e,arg)=>{
     if(e.senderFrame!==win.webContents.mainFrame)throw Error('Origem inválida')
     return fn(arg)
@@ -215,7 +227,9 @@ else app.whenReady().then(()=>{
   app.on('second-instance',(_,argv)=>{
     if(!argv.some(v=>v.startsWith('--sherex-startup=')))bringForward()
   })
-  win.once('ready-to-show',()=>display(win,launchMode(process.argv),makeTray))
+  const initialMode=launchMode(process.argv)
+  bindMinimize(win,initialMode,()=>minimizeToTray,makeTray)
+  win.once('ready-to-show',()=>display(win,initialMode,makeTray))
   win.removeMenu()
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())

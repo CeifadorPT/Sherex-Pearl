@@ -32,7 +32,9 @@ after nine seconds without an announcement. No files are automatically downloade
 In Definições, enable Iniciar com o Windows and choose Janela completa, Minimizado
 or No tabuleiro do sistema. The setting is off by default. Launching the executable
 manually opens the window. A tray icon restores it when started in the background.
-If you move the portable folder, enable the option again from the new location.
+The minimize button sends the window to the tray by default. Turn off Minimizar para
+o tabuleiro to use the taskbar instead. The header shortcut always sends it to the tray.
+The close button quits. If you move the portable folder, enable startup again from the new location.
 Procurar atualizações checks GitHub and prepares a verified update. Restart when ready.
 
 ## Updates

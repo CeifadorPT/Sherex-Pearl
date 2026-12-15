@@ -13,3 +13,4 @@ Todos na rede podem descarregar a seleção. Usa Parar partilha para terminar.
 Em Disponível na rede, clica em Descarregar apenas quando reconheceres a origem.
 A descoberta depende de anúncios UDP a cada 3 segundos. A porta é 48172 (UDP e TCP).
 Em Definições podes procurar atualizações e configurar o arranque com o Windows.
+Minimizar envia a janela para junto do relógio. Podes mudar esta opção em Definições.

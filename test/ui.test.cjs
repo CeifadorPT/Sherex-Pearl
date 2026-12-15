@@ -106,3 +106,29 @@ test('settings expose update status and save the selected login mode',async()=>{
  await click('manual-update')
  assert.equal(querySelector('#updateAction').textContent,'Reiniciar agora')
 })
+test('tray action, setting and compact empty state',async()=>{
+ const nodes={},handlers={},state={hidden:false,tray:true}
+ const querySelector=s=>nodes[s]??={innerHTML:'',setAttribute(){},classList:{toggle(){}}}
+ const pearl={
+   auto:async()=>({name:'PearlSociety',ip:'26.0.0.1'}),
+   settings:async()=>({version:'0.2.4',startup:{available:true,enabled:false,mode:'normal'},minimizeToTray:state.tray}),
+   hideToTray:async()=>{state.hidden=true},
+   saveTray:async value=>state.tray=value
+ }
+ const ctx={document:{querySelector,documentElement:querySelector('html'),addEventListener:(k,fn)=>handlers[k]=fn},
+   window:{pearl},localStorage:{},matchMedia:()=>({matches:false}),setTimeout:queueMicrotask,setInterval(){},clearTimeout(){}}
+ vm.runInNewContext(fs.readFileSync('ui/app.js','utf8'),ctx)
+ const click=action=>handlers.click({target:{closest:()=>({dataset:{do:action}})}})
+ await new Promise(setImmediate)
+ assert.match(querySelector('#available').innerHTML,/Sem partilhas de momento\.<\/p>/)
+ assert.doesNotMatch(querySelector('#available').innerHTML,/3 segundos/)
+ await click('tray')
+ assert.equal(state.hidden,true)
+ await click('tab-settings')
+ await new Promise(setImmediate)
+ assert.equal(querySelector('#trayToggle').checked,true)
+ const target=querySelector('#trayToggle')
+ target.id='trayToggle';target.checked=false
+ await handlers.change({target})
+ assert.equal(state.tray,false)
+})

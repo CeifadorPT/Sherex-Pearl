@@ -119,7 +119,7 @@ function show(next){
   }else{
     a.innerHTML+='<div class="row networkLine"><strong>'+esc(active.name)+'</strong><small id="ip"></small></div>'
     if(next==='net'){
-      a.innerHTML+='<h2>Partilhas na rede</h2><p>A Pearl procura partilhas a cada 3 segundos. Qualquer pessoa com acesso à rede pode descarregar o que partilhares. Verifica a origem antes de abrir um ficheiro.</p><h2>Trocar de rede</h2><p>Desligar termina as partilhas e interrompe as transferências da VPN. Os torrents continuam ativos.</p><div class="actions">'+btn('disconnect','Desligar a Pearl')+'</div>'
+      a.innerHTML+='<h2>Partilhas na rede</h2><p>Qualquer pessoa com acesso à rede pode descarregar o que partilhares. Verifica a origem antes de abrir um ficheiro.</p><h2>Trocar de rede</h2><p>Desligar termina as partilhas e interrompe as transferências da VPN. Os torrents continuam ativos.</p><div class="actions">'+btn('disconnect','Desligar a Pearl')+'</div>'
     }else{
       a.innerHTML+='<div class="panel sharePanel"><strong>Partilhar com a rede</strong><small>Todos na rede podem descarregar a seleção até parares a partilha.</small><div class="actions">'+btn('files','Ficheiros','file')+btn('dir','Pasta','folder')+btn('publish','Partilhar','broadcast','primary')+'</div><p id="chosen"></p><div id="shared"></div></div><h2>Disponível na rede</h2><div id="available"></div>'
       selection()
@@ -144,7 +144,7 @@ function renderShares(){
   const row=(item,action)=>'<div class="row item"><div><strong>'+esc(item.name)+'</strong><small>'+(item.host?esc(item.host)+' · ':'')+item.count+(item.count===1?' entrada':' entradas')+' · '+size(item.total)+'</small></div>'+action+'</div>'
   const published=shared.map(x=>row(x,btn('unshare-'+x.id,'Parar partilha'))).join('')
   const found=offers.map(x=>row(x,downloading.includes(x.ref)?'<small>A descarregar…</small>':btn('get-'+x.ref,'Descarregar','down'))).join('')
-  const html=(warning?'<p class="bad">'+esc(warning)+'</p>':'')+(online&&found?found:'<p class="empty">'+(online?'Sem partilhas de momento. A procurar a cada 3 segundos…':'A rede está desligada.')+'</p>')
+  const html=(warning?'<p class="bad">'+esc(warning)+'</p>':'')+(online&&found?found:'<p class="empty">'+(online?'Sem partilhas de momento.':'A rede está desligada.')+'</p>')
   if($('#shared').innerHTML!==published)$('#shared').innerHTML=published
   if($('#available').innerHTML!==html)$('#available').innerHTML=html
 }
@@ -157,7 +157,7 @@ function paintUpdate(){
   button.textContent=manualBusy?'A verificar…':readyVersion?'Reiniciar agora':'Procurar atualizações'
 }
 async function settingsPanel(a){
-  a.innerHTML+='<h2>Arranque</h2><div class="panel preferences"><div class="row"><label for="autostart">Iniciar com o Windows</label><input id="autostart" type="checkbox" role="switch" disabled></div><div class="row"><label for="startupMode">Abrir como</label><select id="startupMode" disabled><option value="normal">Janela completa</option><option value="minimized">Minimizado</option><option value="tray">No tabuleiro do sistema</option></select></div><small id="startupHint">A ler as definições…</small></div><h2>Atualizações</h2><div class="panel preferences"><div class="row"><div><strong id="version">Sherex Pearl</strong><small id="updateInfo" role="status"></small></div><button class="primary" data-do="manual-update" id="updateAction" disabled>Procurar atualizações</button></div></div>'
+  a.innerHTML+='<h2>Arranque</h2><div class="panel preferences"><div class="row"><label for="autostart">Iniciar com o Windows</label><input id="autostart" type="checkbox" role="switch" disabled></div><div class="row"><label for="startupMode">Abrir como</label><select id="startupMode" disabled><option value="normal">Janela completa</option><option value="minimized">Minimizado</option><option value="tray">No tabuleiro do sistema</option></select></div><small id="startupHint" role="status">A ler as definições…</small><button id="windowsStartup" data-do="windows-startup" hidden>Abrir definições do Windows</button><div class="row"><label for="trayToggle">Minimizar para o tabuleiro</label><input id="trayToggle" type="checkbox" role="switch" disabled></div><small>Ao minimizar, a Pearl fica junto ao relógio. Clica no ícone para voltar.</small></div><h2>Atualizações</h2><div class="panel preferences"><div class="row"><div><strong id="version">Sherex Pearl</strong><small id="updateInfo" role="status"></small></div><button class="primary" data-do="manual-update" id="updateAction" disabled>Procurar atualizações</button></div></div>'
   try{
     const data=await api.settings()
     if(tab!=='settings')return
@@ -166,6 +166,8 @@ async function settingsPanel(a){
     if(readyVersion)updateLabel='Versão '+readyVersion+' pronta. Reinicia quando quiseres.'
     if(!updateLabel)updateLabel='Verificação automática ao abrir.'
     paintUpdate()
+    $('#trayToggle').checked=data.minimizeToTray!==false
+    $('#trayToggle').disabled=false
     fillStartup(data.startup)
   }catch(err){if(tab==='settings')$('#startupHint').textContent=message(err)}
 }
@@ -174,11 +176,20 @@ function fillStartup(data){
   const toggle=$('#autostart'),menu=$('#startupMode')
   toggle.checked=data.enabled
   toggle.disabled=!data.available
-  menu.value=data.enabled?data.mode:localStorage.launchPreference||data.mode
+  menu.value=data.enabled||data.blocked?data.mode:localStorage.launchPreference||data.mode
   menu.disabled=!data.available||!data.enabled
-  $('#startupHint').textContent=!data.available?'Disponível na versão instalada.':!data.enabled?'A Pearl só abre quando a iniciares.':menu.value==='tray'?'Clica no ícone da Pearl junto ao relógio para abrir a janela.':'Esta opção aplica-se ao iniciar sessão no Windows.'
+  $('#windowsStartup').hidden=!data.blocked
+  $('#startupHint').textContent=data.blocked?'O Windows desativou o arranque da Pearl. Ativa a aplicação nas definições de arranque.':!data.available?'Disponível na versão instalada.':!data.enabled?'A Pearl só abre quando a iniciares.':menu.value==='tray'?'Clica no ícone da Pearl junto ao relógio para abrir a janela.':'Esta opção aplica-se ao iniciar sessão no Windows.'
 }
 document.addEventListener('change',async e=>{
+  if(e.target.id==='trayToggle'){
+    const control=e.target
+    control.disabled=true
+    try{control.checked=await api.saveTray(control.checked)}
+    catch(err){control.checked=!control.checked;toast(message(err))}
+    finally{control.disabled=false}
+    return
+  }
   if(saving||!['autostart','startupMode'].includes(e.target.id))return
   const toggle=$('#autostart'),menu=$('#startupMode')
   const value={enabled:toggle.checked,mode:menu.value}
@@ -190,7 +201,10 @@ document.addEventListener('change',async e=>{
     fillStartup(data)
   }catch(err){
     toast(message(err))
-    if(tab==='settings')show('settings')
+    if(tab==='settings'){
+      try{fillStartup((await api.settings()).startup)}catch{toggle.disabled=false}
+      if(tab==='settings')$('#windowsStartup').hidden=false
+    }
   }finally{saving=false}
 })
 async function manualUpdate(){
@@ -239,6 +253,14 @@ document.addEventListener('click',async e=>{
     if(action.startsWith('unshare-')){await api.unshare(action.slice(8));return await poll()}
     if(action.startsWith('get-')){await api.download(action.slice(4));return await poll()}
     switch(action){
+      case 'tray':await api.hideToTray();break
+      case 'windows-startup':
+        await api.startupOptions()
+        window.addEventListener('focus',async()=>{
+          if(tab!=='settings'||saving)return
+          try{fillStartup((await api.settings()).startup)}catch(err){toast(message(err))}
+        },{once:true})
+        break
       case 'manual-update':await manualUpdate();break
       case 'skip-update':await api.skipUpdate();break
       case 'cancel-auto':await api.cancelAuto();break
