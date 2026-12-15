@@ -127,9 +127,9 @@ function syncConsole(){
   pendingJoin=c?.status==='pending'?c.session:null
 }
 function consolePanel(a){
-  a.innerHTML+='<p>Abre uma sessão para os outros te pedirem acesso à linha de comandos. Cada pedido aparece no topo e precisa da tua autorização.</p>'+
+  a.innerHTML+='<p>Gere o acesso a este computador e consulta as sessões na rede.</p>'+
     '<div id="consoleNotice"></div><div class="panel" id="consoleHost"></div>'+
-    '<h2>Sessões abertas na VPN</h2><div id="consoleSessions"></div><div id="consoleClient"></div>'
+    '<h2>Sessões na rede <span id="sessionCount"></span></h2><div id="consoleSessions"></div><div id="consoleClient"></div>'
   renderConsole()
 }
 function renderConsole(){
@@ -140,15 +140,15 @@ function renderConsole(){
   else if(st.warning)notice=st.warning
   else if(!st.online)notice='Liga-te à rede Radmin para abrir ou entrar numa sessão de consola.'
   setHTML('#consoleNotice',notice?'<p class="bad">'+esc(notice)+'</p>':'')
-  let host=''
+  let host='<div class="consoleIdentity">'+icon('terminal')+'<div><strong>'+esc(st.hostName||'Este computador')+'</strong><small>'+esc(st.user||'Utilizador local')+'</small></div><span class="hostStatus'+(st.host?' live':'')+'">'+(st.host?'Sessão aberta':'Sessão fechada')+'</span></div>'
   if(st.host){
     const clients=st.host.clients||[]
-    host+='<strong>Sessão aberta</strong><small>Sessão '+esc(st.host.id.slice(0,8))+' · '+esc(st.user||'')+' em '+esc(st.hostName||'')+'.</small>'
+
     host+=clients.length?'<div class="item"><div><strong>Ligados</strong><small>'+clients.map(c=>esc(c.user)+' · '+esc(c.hostName)+' · '+esc(c.ip)).join('<br>')+'</small></div></div>':'<p class="empty">Ainda ninguém entrou. Os outros utilizadores veem a sessão na lista.</p>'
     host+='<div class="actions">'+btn('console-close','Fechar sessão')+'</div>'
   }else{
-    host+='<strong>A minha sessão</strong><small>Outros na VPN veem a sessão e pedem para entrar. Aprovas cada pedido na notificação.</small>'
-    if(!st.elevated)host+='<p class="bad">Abrir uma sessão exige administrador.</p>'
+    host+='<strong>A minha sessão</strong><small>Quem tiver acesso pode executar comandos como administrador e alterar ou apagar ficheiros.</small>'
+
     host+='<div class="actions">'+btn('console-open','Abrir sessão','terminal','primary',!st.online)+
       (st.elevated?'':btn('console-restart-admin','Reiniciar como administrador','arrow'))+'</div>'
     if(!st.elevated)host+='<small>Ao abrir, o Windows pede autorização para reiniciar a Pearl como administrador.</small>'
@@ -156,9 +156,10 @@ function renderConsole(){
   setHTML('#consoleHost',host)
   let sessions=''
   const list=st.sessions||[]
+  setHTML('#sessionCount',String(list.length))
   const busy=!!term||st.client?.status==='pending'
   if(!st.online)sessions='<p class="empty">A rede está desligada.</p>'
-  else if(!list.length)sessions='<p class="empty">Ninguém abriu uma sessão de consola.</p>'
+  else if(!list.length)sessions='<p class="empty">Nenhuma sessão aberta.</p>'
   else sessions=list.map(s=>'<div class="row item"><div><strong>'+esc(s.user)+'</strong><small>'+esc(s.hostName)+' · '+esc(s.host)+'</small></div>'+
     (busy?'<small>'+(term?'Ligado':'A aguardar…')+'</small>':btn('join-'+s.ref,'Entrar','terminal'))+'</div>').join('')
   setHTML('#consoleSessions',sessions)
@@ -265,7 +266,7 @@ function showApproval(){
   if(!req){box.className='';box.innerHTML='';approvalShown='';return}
   if(approvalShown===req.id)return
   approvalShown=req.id
-  box.innerHTML='<div class="approvalCard" role="alertdialog" aria-labelledby="approvalTitle"><div><div class="approvalTitle" id="approvalTitle"><strong>'+esc(req.user)+'</strong> pode aceder ao seu computador via linha de comandos?</div><small>'+esc(req.hostName||'Computador desconhecido')+' · '+esc(req.ip||'')+' · sessão de consola</small></div><div class="actions">'+btn('console-deny-'+req.id,'Recusar')+btn('console-allow-'+req.id,'Permitir','check','primary')+'</div></div>'
+  box.innerHTML='<div class="approvalCard" role="alertdialog" aria-labelledby="approvalTitle"><div><div class="approvalTitle" id="approvalTitle"><strong>'+esc(req.user)+'</strong> pode aceder ao seu computador via linha de comandos?</div><small>'+esc(req.hostName||'Computador desconhecido')+' · '+esc(req.ip||'')+'</small><small class="bad">Identidade não verificada. O acesso permite alterar ou apagar ficheiros como administrador.</small></div><div class="actions">'+btn('console-deny-'+req.id,'Recusar')+btn('console-allow-'+req.id,'Permitir','check','primary')+'</div></div>'
   box.className='show'
 }
 function removeApproval(id){
@@ -327,7 +328,7 @@ function handleConsoleEvent(event){
   }
 }
 api.onConsole?.(handleConsoleEvent)
-const tabs={send:'Transferências',down:'Torrents',net:'Rede',console:'Consola',settings:'Definições'}
+const tabs={send:'Transferências',down:'Torrents',console:'Consola',net:'Rede',settings:'Definições'}
 function show(next){
   stopLoading()
   tab=next

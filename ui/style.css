@@ -131,3 +131,26 @@ i{display:block;background:transparent url("pearl.png") center/contain no-repeat
 .termInputRow button{background:#26262b;color:#f2f2f4;min-height:36px;padding:0 14px;font-size:13px}
 .termInputRow button:hover{background:#333339}
 .termInputRow #termStop{background:#3a2426;color:#ffb0a8}
+
+#consoleHost{border:1px solid var(--line);background:linear-gradient(125deg,color-mix(in srgb,var(--blue) 6%,var(--well)),var(--well) 70%);box-shadow:0 6px 20px #00000006}
+.consoleIdentity{display:flex;align-items:center;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.consoleIdentity>svg{width:42px;height:42px;padding:9px;border-radius:13px;background:var(--fg);color:var(--bg)}
+.consoleIdentity div{min-width:0;overflow-wrap:anywhere}
+.consoleIdentity strong{font-size:16px;letter-spacing:-.3px}
+.hostStatus,#sessionCount{font-size:12px;font-weight:600;background:var(--panel);color:var(--muted);padding:4px 10px;border-radius:20px;white-space:nowrap;margin-left:auto}
+.hostStatus:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+.hostStatus.live{color:var(--green);background:color-mix(in srgb,currentColor 10%,transparent)}
+#consoleHost button:not(.primary){background:var(--panel)}
+#consoleHost .actions{margin:18px 0 10px;justify-content:flex-end;flex-wrap:wrap-reverse}
+#consoleHost .primary{order:1;margin:0}
+#consoleSessions .empty{background:var(--panel);border:0;padding:30px}
+#sessionCount{margin-left:5px;padding:2px 8px}
+.desktopNotice,.desktopNotice body{background:transparent;overflow:hidden}
+.desktopNotice body{padding:10px 12px;visibility:hidden;transition:none}
+.desktopNotice body.visible{visibility:visible;animation:noticeIn .48s cubic-bezier(.16,1,.3,1)}
+.desktopNotice .approvalCard{width:100%;padding:14px 18px;box-shadow:0 5px 12px #0002}
+.desktopNotice .noticeBrand{color:var(--blue);font-weight:600;margin:0 0 4px}
+.desktopNotice #device{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.desktopNotice .approvalTitle{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@keyframes noticeIn{from{transform:translateY(-105%)}to{transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.desktopNotice body.visible{animation:none}}

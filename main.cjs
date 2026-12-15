@@ -148,33 +148,61 @@ function bringForward(){
   tray=undefined
 }
 function sendConsole(event){if(win&&!win.isDestroyed())win.webContents.send('console/event',event)}
+function showNextNotice(){
+  const entry=approvals.values().next().value
+  if(!entry||entry.popup||entry.reviewing)return
+  const {request}=entry
+  const deny=()=>emitConsole({type:'request-cancelled',id:request.id})
+  try{
+    const {screen}=require('electron')
+    const area=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+    const width=Math.min(804,area.width)
+    const popup=entry.popup=new BrowserWindow({
+      x:area.x+Math.floor((area.width-width)/2),y:area.y,width,height:width<580?248:176,
+      frame:false,transparent:true,show:false,alwaysOnTop:true,skipTaskbar:true,resizable:false,
+      maximizable:false,minimizable:false,hasShadow:false,
+      webPreferences:{preload:path.join(__dirname,'ui','notice.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}
+    })
+    popup.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+    popup.webContents.on('will-navigate',e=>e.preventDefault())
+    popup.once('closed',()=>{if(entry.popup===popup&&approvals.get(request.id)===entry)deny()})
+    popup.webContents.on('ipc-message',(event,channel,action)=>{
+      if(channel!=='notice-action'||entry.popup!==popup||approvals.get(request.id)!==entry)return
+      if(action==='deny')return deny()
+      if(action!=='review')return
+      entry.reviewing=true
+      entry.popup=null
+      popup.destroy()
+      bringForward()
+      sendConsole({type:'request',request})
+    })
+    popup.loadFile(path.join(__dirname,'ui','notice.html')).then(()=>{
+      if(entry.popup!==popup||popup.isDestroyed())return
+      const label=value=>String(value||'').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').slice(0,48)
+      popup.showInactive()
+      popup.webContents.send('notice-data',{user:label(request.user),device:label(request.hostName)+' · '+request.ip})
+    }).catch(()=>{if(approvals.get(request.id)===entry)deny()})
+  }catch{deny()}
+}
 function settleApproval(id,allow){
   const entry=approvals.get(id)
-  if(!entry)return false
+  if(!entry||allow&&!entry.reviewing)return false
   clearTimeout(entry.timer)
   approvals.delete(id)
+  entry.popup?.destroy()
   entry.resolve(!!allow)
+  queueMicrotask(showNextNotice)
   return true
 }
 function cancelApprovals(){
-  for(const [id,entry] of approvals){
-    clearTimeout(entry.timer)
-    entry.resolve(false)
-    sendConsole({type:'request-cancelled',id})
-  }
-  approvals.clear()
+  for(const id of approvals.keys())emitConsole({type:'request-cancelled',id})
 }
 function requestApproval(request){
   return new Promise(resolve=>{
-    if(!win||win.isDestroyed()){resolve(false);return}
-    const timer=setTimeout(()=>{
-      if(!approvals.delete(request.id))return
-      sendConsole({type:'request-cancelled',id:request.id})
-      resolve(false)
-    },90000)
-    approvals.set(request.id,{resolve,timer})
-    bringForward()
-    sendConsole({type:'request',request})
+    if(!win||win.isDestroyed()||approvals.has(request.id)){resolve(false);return}
+    const timer=setTimeout(()=>emitConsole({type:'request-cancelled',id:request.id}),90000)
+    approvals.set(request.id,{resolve,timer,request})
+    showNextNotice()
   })
 }
 function emitConsole(event){
