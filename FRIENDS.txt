@@ -12,5 +12,10 @@ Em Transferências, escolhe Ficheiros ou Pasta e clica em Partilhar.
 Todos na rede podem descarregar a seleção. Usa Parar partilha para terminar.
 Em Disponível na rede, clica em Descarregar apenas quando reconheceres a origem.
 A descoberta depende de anúncios UDP a cada 3 segundos. A porta é 48172 (UDP e TCP).
+Em Consola podes abrir uma sessão de linha de comandos para a rede. Abrir sessão
+exige administrador: a Pearl reinicia elevada e o Windows pede autorização.
+Quem entra escolhe PowerShell ou CMD nos botões de rádio e vê o resultado em tempo real.
+Cada pedido de entrada aparece no topo da janela do anfitrião com o nome de utilizador
+do Windows; só depois de Permitir é que a consola fica ligada. Nunca aceites pessoas que não conheces.
 Em Definições podes procurar atualizações e configurar o arranque com o Windows.
 O botão «–» minimiza para a barra de tarefas. Tabuleiro oculta a janela junto ao relógio.

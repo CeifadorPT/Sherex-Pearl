@@ -1,6 +1,6 @@
 # Sherex Pearl
 
-A Windows x64 desktop app for Radmin VPN file transfers and BitTorrent downloads.
+A Windows x64 desktop app for Radmin VPN file transfers, BitTorrent downloads and consent-based remote command-line sessions.
 
 ## First installation
 
@@ -26,6 +26,25 @@ Downloads use TCP 48172. Both devices need this protocol and a VPN that forwards
 subnet broadcasts. The network name filters announcements but does not authenticate
 other users. Names, file counts and sizes are visible to recipients. Offers expire
 after nine seconds without an announcement. No files are automatically downloaded.
+
+## Console
+
+In Consola, Abrir sessão exposes a command-line session to the VPN. This needs
+administrator rights: the app asks Windows to restart elevated, then opens the
+session automatically. Reiniciar como administrador is also available there.
+Others on the same Radmin network see every open session. When someone tries to
+enter, the host gets a notification sliding from the top of the window asking
+whether that person (their Windows username) may access the computer via the
+command line. Nothing is accepted until the host chooses Permitir.
+
+After approval, the guest picks PowerShell or CMD in the radio buttons, types a
+command and watches stdout and stderr live. Parar cancels the running command,
+Limpar clears the view and Sair da sessão closes the connection. The host can
+see connected users and Fechar sessão ends everything. Commands run as the
+host's Windows user with the privileges of the elevated app; each command uses
+a fresh process from the user profile directory. Session discovery uses UDP
+48173 and commands use TCP 48173 on the Radmin interface; a session expires
+after three missed two-second announcements. Only approve people you trust.
 
 ## Settings
 

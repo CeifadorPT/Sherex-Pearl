@@ -1,11 +1,17 @@
 const {app,BrowserWindow,Tray,Menu,dialog,ipcMain,shell}=require('electron')
 app.setAppUserModelId('Sherex.Pearl')
 const os=require('node:os'),path=require('node:path')
-const fs=require('node:fs/promises'),{execFile}=require('node:child_process')
+const fs=require('node:fs/promises'),{execFile,spawn,spawnSync}=require('node:child_process')
 const {promisify}=require('node:util')
 const helper=require('./helper.cjs')
 const transfer=require('./transfer.cjs')
 const runAuto=require('./radmin.cjs')
+const remoteConsole=require('./console.cjs')
+const consoleUser=os.userInfo().username,consoleHost=os.hostname()
+let consoleAuto=process.argv.includes('--sherex-console-auto')
+const elevated=process.platform==='win32'&&(()=>{
+  try{return spawnSync('fltmc.exe',[],{windowsHide:true,stdio:'ignore',timeout:5000}).status===0}catch{return false}
+})()
 let attempt
 const adapter=()=>Object.entries(os.networkInterfaces()).find(([n])=>/Radmin VPN/i.test(n))?.[1]?.find(a=>a.family==='IPv4'&&a.address.startsWith('26.'))
 const ip=()=>adapter()?.address
@@ -16,6 +22,8 @@ async function chooseDestination(info){
   return picked
 }
 let win,server,local,selection,client,creating=false
+let consoleNet,consoleWarning='',consoleAutoError=''
+const approvals=new Map()
 const jobs=[],stops=new Map()
 function track(type,name,total=0){
   const job={id:transfer.nonce(),type,name,total,bytes:0,state:'A aguardar'}
@@ -39,6 +47,11 @@ async function python(mode){
   throw Error('Verifica se o Radmin está aberto, em inglês e com sessão iniciada. Consulta a lista de redes antes de repetir.')
 }
 function disconnect(){
+  cancelApprovals()
+  consoleNet?.close()
+  consoleNet=undefined
+  consoleWarning=''
+  consoleAutoError=''
   server?.close()
   server=local=selection=undefined
 }
@@ -48,6 +61,11 @@ async function connect(name,verified=false){
   if(server)disconnect()
   server=await require('./sharing.cjs').open({address:iface.address,netmask:iface.netmask,name,chooseDestination,track,update,finish,fail,stops})
   local=iface.address
+  await startConsoleNetwork(iface.address,iface.netmask,name)
+  if(consoleAuto){
+    consoleAuto=false
+    if(elevated)try{await openConsoleHost()}catch(err){consoleAutoError=err.message;sendConsole({type:'auto-error',message:err.message})}
+  }
   return {name,ip:local}
 }
 function requireOnline(){
@@ -128,6 +146,82 @@ function bringForward(){
   win.focus()
   if(tray&&!tray.isDestroyed())tray.destroy()
   tray=undefined
+}
+function sendConsole(event){if(win&&!win.isDestroyed())win.webContents.send('console/event',event)}
+function settleApproval(id,allow){
+  const entry=approvals.get(id)
+  if(!entry)return false
+  clearTimeout(entry.timer)
+  approvals.delete(id)
+  entry.resolve(!!allow)
+  return true
+}
+function cancelApprovals(){
+  for(const [id,entry] of approvals){
+    clearTimeout(entry.timer)
+    entry.resolve(false)
+    sendConsole({type:'request-cancelled',id})
+  }
+  approvals.clear()
+}
+function requestApproval(request){
+  return new Promise(resolve=>{
+    if(!win||win.isDestroyed()){resolve(false);return}
+    const timer=setTimeout(()=>{
+      if(!approvals.delete(request.id))return
+      sendConsole({type:'request-cancelled',id:request.id})
+      resolve(false)
+    },90000)
+    approvals.set(request.id,{resolve,timer})
+    bringForward()
+    sendConsole({type:'request',request})
+  })
+}
+function emitConsole(event){
+  if(event?.type==='request-cancelled')settleApproval(event.id,false)
+  sendConsole(event)
+}
+function consoleState(){
+  const base=consoleNet?consoleNet.state():{sessions:[],host:null,client:null,warning:''}
+  return {...base,elevated,online:!!server&&ip()===local,user:consoleUser,hostName:consoleHost,
+    warning:consoleWarning||base.warning||'',autoError:consoleAutoError}
+}
+async function startConsoleNetwork(address,netmask,name){
+  try{
+    consoleNet=await remoteConsole.open({address,netmask,name,user:consoleUser,hostName:consoleHost,approve:requestApproval,emit:emitConsole})
+    consoleWarning=''
+  }catch(err){
+    consoleNet=undefined
+    consoleWarning=err.message
+  }
+}
+async function openConsoleHost(){
+  if(!consoleNet)throw Error(consoleWarning||'A consola não está disponível.')
+  if(!elevated)throw Error('Abre a Pearl como administrador para criares uma sessão.')
+  if(!server||ip()!==local)throw Error('Liga-te à rede Radmin primeiro.')
+  await consoleNet.startHost()
+  return consoleState()
+}
+function winArg(value){
+  if(value===''||/[\s"]/.test(value))
+    return '"'+String(value).replace(/(\\*)"/g,'$1$1\\"').replace(/(\\+)$/,'$1$1')+'"'
+  return String(value)
+}
+function relaunchAsAdmin(extra=[]){
+  if(process.platform!=='win32')throw Error('A Pearl só pode ser reiniciada como administrador no Windows.')
+  if(elevated)return false
+  const args=[...process.argv.slice(1).filter(a=>!a.startsWith('--sherex-startup=')&&a!=='--sherex-console-auto'),...extra]
+  const argumentList=args.map(winArg).join(' ')
+  const quote=value=>"'"+String(value).replace(/'/g,"''")+"'"
+  const script='Start-Sleep -Milliseconds 600; Start-Process -FilePath '+quote(process.execPath)+
+    (argumentList?' -ArgumentList '+quote(argumentList):'')+' -Verb RunAs'
+  const child=spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',script],
+    {windowsHide:true,detached:true,stdio:'ignore'})
+  child.on('error',()=>{})
+  child.unref()
+  app.releaseSingleInstanceLock()
+  setTimeout(()=>app.exit(0),250)
+  return true
 }
 function makeTray(){
   if(tray&&!tray.isDestroyed())return
@@ -213,6 +307,45 @@ const actions={
     const error=await shell.openPath(lastFolder||app.getPath('downloads'))
     if(error)throw Error(error)
   },
+  consoleState,
+  restartAsAdmin(){
+    if(elevated)throw Error('A Pearl já está a correr como administrador.')
+    relaunchAsAdmin()
+    return {restarting:true}
+  },
+  async consoleOpen(){
+    if(consoleNet?.state().host)return {hosting:true}
+    if(!server||ip()!==local)throw Error('Liga-te à rede Radmin primeiro.')
+    if(!elevated){
+      const choice=await dialog.showMessageBox(win,{type:'question',title:'Consola',message:'A consola precisa de administrador',
+        detail:'Para outros utilizadores poderem entrar, a Pearl tem de ser reiniciada como administrador. Continuar?',
+        buttons:['Reiniciar como administrador','Cancelar'],defaultId:0,cancelId:1})
+      if(choice.response!==0)return {cancelled:true}
+      relaunchAsAdmin(['--sherex-console-auto'])
+      return {restarting:true}
+    }
+    await openConsoleHost()
+    return {hosting:true}
+  },
+  consoleClose(){
+    cancelApprovals()
+    consoleNet?.closeHost()
+    return consoleState()
+  },
+  consoleApprove(payload){
+    if(!payload||typeof payload.id!=='string')throw Error('Pedido inválido.')
+    return settleApproval(payload.id,payload.allow===true)
+  },
+  consoleJoin(ref){
+    if(!consoleNet)throw Error(consoleWarning||'A consola não está disponível.')
+    return consoleNet.join(ref)
+  },
+  consoleLeave:()=>consoleNet?.leave(),
+  consoleExec(args){
+    if(!consoleNet)throw Error(consoleWarning||'A consola não está disponível.')
+    return consoleNet.exec(args?.shell,args?.command)
+  },
+  consoleCancel:()=>consoleNet?.cancel(),
   jobs:()=>({jobs,online:!!server&&ip()===local,shares:server?.view()})
 }
 if(!app.isPackaged&&process.argv.includes('--preview'))app.setPath('userData',path.resolve('.local/profile'))
@@ -235,10 +368,11 @@ else app.whenReady().then(async()=>{
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.on('close',e=>{checking?.abort();attempt?.cancel();if(creating){e.preventDefault();dialog.showErrorBox('Sherex Pearl','Aguarda que o Radmin termine a criação.')}})
+  win.on('closed',()=>cancelApprovals())
   win.loadFile(path.join(__dirname,'ui','index.html'))
   if(!app.isPackaged&&process.argv.includes('--preview'))require('./test/preview.cjs')(win,app)
 })
 app.on('window-all-closed',()=>{disconnect();client?.destroy();app.quit()})
 
 
-app.on('will-quit',()=>tray?.destroy())
+app.on('will-quit',()=>{tray?.destroy();cancelApprovals();consoleNet?.close()})
