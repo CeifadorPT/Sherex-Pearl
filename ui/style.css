@@ -90,3 +90,6 @@ i{display:block;background:transparent url("pearl.png") center/contain no-repeat
 
 #windowsStartup{margin-top:12px}
 [hidden]{display:none!important}
+
+.windowTools button[data-do="tray"]{width:auto;padding:0 15px;gap:8px;font-size:13px;border-radius:20px}
+.windowTools [data-do="tray"] svg{width:19px;height:19px}

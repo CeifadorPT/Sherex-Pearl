@@ -66,3 +66,23 @@ test('minimize shortcut keeps tray accessible, respects preferences and initial 
  win.emit('minimize')
  assert.equal(log.length,2)
 })
+test('normal minimize stays on taskbar by default, even after an explicit tray launch',()=>{
+ const {readMinimizePreference,bindMinimize}=require('../settings.cjs')
+ const {EventEmitter}=require('node:events')
+ for(const mode of ['normal','tray']){
+   const w=new EventEmitter()
+   let hidden=false,created=false
+   w.hide=()=>{hidden=true}
+   let pref
+   bindMinimize(w,mode,()=>readMinimizePreference(pref),()=>{created=true})
+   w.emit('minimize')
+   assert.equal(hidden,false)
+   assert.equal(created,false)
+   pref='true'
+   w.emit('minimize')
+   assert.equal(hidden,true)
+   assert.equal(created,true)
+ }
+ assert.equal(readMinimizePreference('false'),false)
+ assert.equal(readMinimizePreference(''),false)
+})

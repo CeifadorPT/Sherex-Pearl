@@ -109,11 +109,11 @@ async function auto(){
   if(result.name?.toLowerCase()!=='pearlsociety')throw Error(errors[result.error]||'Não foi possível confirmar a PearlSociety no Radmin.')
   return connect(result.name,true)
 }
-const {loginSettings,launchMode,display,bindMinimize}=require('./settings.cjs')
+const {loginSettings,launchMode,display,bindMinimize,readMinimizePreference}=require('./settings.cjs')
 const startup=loginSettings(app)
 const version=require('./package.json').version
 let checking,prepared,tray
-let minimizeToTray=true
+let minimizeToTray=false
 const trayPreference=()=>path.join(app.getPath('userData'),'minimize-to-tray.json')
 async function saveTray(value){
   if(typeof value!=='boolean')throw Error('Opção inválida.')
@@ -126,6 +126,8 @@ function bringForward(){
   if(win.isMinimized())win.restore()
   win.show()
   win.focus()
+  if(tray&&!tray.isDestroyed())tray.destroy()
+  tray=undefined
 }
 function makeTray(){
   if(tray&&!tray.isDestroyed())return
@@ -133,7 +135,6 @@ function makeTray(){
   item.setToolTip('Sherex Pearl')
   item.setContextMenu(Menu.buildFromTemplate([
     {label:'Abrir Sherex Pearl',click:bringForward},
-    {label:'Ocultar janela',click:()=>win.hide()},
     {type:'separator'},
     {label:'Sair',click:()=>app.quit()}
   ]))
@@ -217,7 +218,7 @@ const actions={
 if(!app.isPackaged&&process.argv.includes('--preview'))app.setPath('userData',path.resolve('.local/profile'))
 if(!app.requestSingleInstanceLock())app.quit()
 else app.whenReady().then(async()=>{
-  minimizeToTray=(await fs.readFile(trayPreference(),'utf8').catch(()=>''))!=='false'
+  minimizeToTray=readMinimizePreference(await fs.readFile(trayPreference(),'utf8').catch(()=>''))
   for(const [name,fn] of Object.entries(actions))ipcMain.handle(name,async(e,arg)=>{
     if(e.senderFrame!==win.webContents.mainFrame)throw Error('Origem inválida')
     return fn(arg)

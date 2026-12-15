@@ -57,6 +57,9 @@ function display(win,mode,makeTray){
   if(mode==='minimized')win.minimize()
   else win.show()
 }
+function readMinimizePreference(value){
+  return value?.trim()==='true'
+}
 function bindMinimize(win,mode,enabled,makeTray){
   // The explicitly minimized login mode must start in the taskbar.
   let startingMinimized=mode==='minimized'
@@ -67,4 +70,4 @@ function bindMinimize(win,mode,enabled,makeTray){
     try{makeTray();win.hide()}catch{} // Keep the taskbar entry if the tray is unavailable.
   })
 }
-module.exports={loginSettings,launchMode,display,bindMinimize}
+module.exports={loginSettings,launchMode,display,bindMinimize,readMinimizePreference}

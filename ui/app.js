@@ -157,7 +157,7 @@ function paintUpdate(){
   button.textContent=manualBusy?'A verificar…':readyVersion?'Reiniciar agora':'Procurar atualizações'
 }
 async function settingsPanel(a){
-  a.innerHTML+='<h2>Arranque</h2><div class="panel preferences"><div class="row"><label for="autostart">Iniciar com o Windows</label><input id="autostart" type="checkbox" role="switch" disabled></div><div class="row"><label for="startupMode">Abrir como</label><select id="startupMode" disabled><option value="normal">Janela completa</option><option value="minimized">Minimizado</option><option value="tray">No tabuleiro do sistema</option></select></div><small id="startupHint" role="status">A ler as definições…</small><button id="windowsStartup" data-do="windows-startup" hidden>Abrir definições do Windows</button><div class="row"><label for="trayToggle">Minimizar para o tabuleiro</label><input id="trayToggle" type="checkbox" role="switch" disabled></div><small>Ao minimizar, a Pearl fica junto ao relógio. Clica no ícone para voltar.</small></div><h2>Atualizações</h2><div class="panel preferences"><div class="row"><div><strong id="version">Sherex Pearl</strong><small id="updateInfo" role="status"></small></div><button class="primary" data-do="manual-update" id="updateAction" disabled>Procurar atualizações</button></div></div>'
+  a.innerHTML+='<h2>Arranque</h2><div class="panel preferences"><div class="row"><label for="autostart">Iniciar com o Windows</label><input id="autostart" type="checkbox" role="switch" disabled></div><div class="row"><label for="startupMode">Abrir como</label><select id="startupMode" disabled><option value="normal">Janela completa</option><option value="minimized">Minimizado</option><option value="tray">No tabuleiro do sistema</option></select></div><small id="startupHint" role="status">A ler as definições…</small><button id="windowsStartup" data-do="windows-startup" hidden>Abrir definições do Windows</button><div class="row"><label for="trayToggle">Usar o botão «–» para enviar para o tabuleiro</label><input id="trayToggle" type="checkbox" role="switch" disabled></div><small>Por defeito, «–» minimiza para a barra de tarefas. O botão Tabuleiro oculta a janela junto ao relógio.</small></div><h2>Atualizações</h2><div class="panel preferences"><div class="row"><div><strong id="version">Sherex Pearl</strong><small id="updateInfo" role="status"></small></div><button class="primary" data-do="manual-update" id="updateAction" disabled>Procurar atualizações</button></div></div>'
   try{
     const data=await api.settings()
     if(tab!=='settings')return
@@ -166,7 +166,7 @@ async function settingsPanel(a){
     if(readyVersion)updateLabel='Versão '+readyVersion+' pronta. Reinicia quando quiseres.'
     if(!updateLabel)updateLabel='Verificação automática ao abrir.'
     paintUpdate()
-    $('#trayToggle').checked=data.minimizeToTray!==false
+    $('#trayToggle').checked=data.minimizeToTray===true
     $('#trayToggle').disabled=false
     fillStartup(data.startup)
   }catch(err){if(tab==='settings')$('#startupHint').textContent=message(err)}
