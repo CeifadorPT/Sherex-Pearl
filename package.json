@@ -1,7 +1,7 @@
 {
   "name": "sherex-pearl",
   "productName": "Sherex Pearl",
-  "version": "0.2.1",
+  "version": "0.2.3",
   "private": true,
   "main": "bootstrap.cjs",
   "scripts": {

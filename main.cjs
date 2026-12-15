@@ -1,15 +1,21 @@
-const {app,BrowserWindow,dialog,ipcMain,clipboard,shell}=require('electron')
+const {app,BrowserWindow,Tray,Menu,dialog,ipcMain,shell}=require('electron')
 app.setAppUserModelId('Sherex.Pearl')
-const os=require('node:os'),net=require('node:net'),path=require('node:path')
+const os=require('node:os'),path=require('node:path')
 const fs=require('node:fs/promises'),{execFile}=require('node:child_process')
 const {promisify}=require('node:util')
 const helper=require('./helper.cjs')
 const transfer=require('./transfer.cjs')
 const runAuto=require('./radmin.cjs')
 let attempt
-const ip=()=>Object.entries(os.networkInterfaces()).find(([n])=>/Radmin VPN/i.test(n))?.[1]?.find(a=>a.family==='IPv4'&&a.address.startsWith('26.'))?.address
-const root=()=>path.join(app.getPath('downloads'),'Sherex Pearl')
-let win,server,key,local,networkName,selection,client,creating=false
+const adapter=()=>Object.entries(os.networkInterfaces()).find(([n])=>/Radmin VPN/i.test(n))?.[1]?.find(a=>a.family==='IPv4'&&a.address.startsWith('26.'))
+const ip=()=>adapter()?.address
+let lastFolder
+async function chooseDestination(info){
+  const picked=await require('./destination.cjs').choose(dialog,win,lastFolder||app.getPath('downloads'),info)
+  if(picked)lastFolder=picked.root
+  return picked
+}
+let win,server,local,selection,client,creating=false
 const jobs=[],stops=new Map()
 function track(type,name,total=0){
   const job={id:transfer.nonce(),type,name,total,bytes:0,state:'A aguardar'}
@@ -34,44 +40,19 @@ async function python(mode){
 }
 function disconnect(){
   server?.close()
-  server=key=local=networkName=undefined
+  server=local=selection=undefined
 }
 async function connect(name,verified=false){
-  const address=ip()
-  if(!address||(!verified&&!(await python('status')).includes(name)))throw Error('Abre o Radmin, liga a VPN e volta a verificar a rede.')
+  const iface=adapter()
+  if(!iface||(!verified&&!(await python('status')).includes(name)))throw Error('Abre o Radmin, liga a VPN e volta a verificar a rede.')
   if(server)disconnect()
-  const token=transfer.nonce()
-  const listener=net.createServer(socket=>{
-    let job
-    if(!socket.remoteAddress.startsWith('26.')||token!==key)return socket.destroy()
-    transfer.receive(socket,transfer.sessionKey(token,name),root(),async(list,total)=>{
-      const {response}=await dialog.showMessageBox(win,{type:'question',buttons:['Recusar','Receber'],defaultId:0,cancelId:0,
-        message:'Receber de '+socket.remoteAddress+'?',detail:list.slice(0,5).map(x=>x.name).join('\n')+'\n\n'+list.length+' entradas · '+total.toLocaleString('pt-PT')+' bytes\nAceita apenas envios que reconheces.'})
-      if(response!==1||socket.destroyed||token!==key)return false
-      job=track('Recebido',list[0].name,total)
-      stops.set(job.id,()=>socket.destroy())
-      return true
-    },(...args)=>update(job)(...args)).then(dest=>{if(dest)finish(job)}).catch(e=>{if(job)fail(job,e)}).finally(()=>socket.end())
-  })
-  listener.maxConnections=6
-  await new Promise((resolve,reject)=>{
-    listener.once('error',()=>reject(Error('Não foi possível abrir a porta TCP '+transfer.port+'. Fecha outras instâncias da Pearl.')))
-    listener.listen(transfer.port,address,resolve)
-  })
-  server=listener;local=address;key=token;networkName=name
+  server=await require('./sharing.cjs').open({address:iface.address,netmask:iface.netmask,name,chooseDestination,track,update,finish,fail,stops})
+  local=iface.address
   return {name,ip:local}
 }
-async function send(code){
-  const [host,secret]=String(code).trim().split('/')
-  if(!server||ip()!==local||!selection)throw Error('Verifica a rede e escolhe ficheiros.')
-  if(!net.isIPv4(host)||!host.startsWith('26.')||!/^[a-f0-9]{32}$/.test(secret))throw Error('Cola o código de receção completo.')
-  if(host===local)throw Error('Usa o código da outra pessoa.')
-  const pack=selection
-  selection=null
-  const j=track('Enviado',pack.list[0].name,pack.total)
-  const socket=net.connect({host,localAddress:local,port:transfer.port})
-  stops.set(j.id,()=>socket.destroy())
-  transfer.send(socket,transfer.sessionKey(secret,networkName),pack,update(j)).then(()=>finish(j)).catch(e=>fail(j,e)).finally(()=>socket.end())
+function requireOnline(){
+  if(!server||ip()!==local)throw Error('Volta a ligar a rede.')
+  return server
 }
 async function torrent(input){
   if(input===null){
@@ -82,15 +63,18 @@ async function torrent(input){
   }else{
     input=require('./magnet.cjs')(input)
   }
+  const destination=await chooseDestination({kind:'torrent'})
+  if(!destination)return
   const {default:WebTorrent}=await import('webtorrent')
   if(!client){
     client=new WebTorrent({webSeeds:false,natUpnp:false,natPmp:false,lsd:false,utp:false})
     client.on('error',e=>dialog.showErrorBox('BitTorrent',e.message))
   }
-  const base=path.join(root(),'Torrents')
+  const base=destination.root
   await fs.mkdir(base,{recursive:true})
   const dest=await fs.mkdtemp(path.join(base,'BT-'))
   const j=track('Torrent','A procurar metadados')
+  j.location=dest
   try{
     const t=client.add(input,{path:dest})
     const timer=setInterval(()=>{
@@ -125,25 +109,63 @@ async function auto(){
   if(result.name?.toLowerCase()!=='pearlsociety')throw Error(errors[result.error]||'Não foi possível confirmar a PearlSociety no Radmin.')
   return connect(result.name,true)
 }
-let checking
-async function checkUpdates(){
-  if(!app.isPackaged||checking)return false
+const {loginSettings,launchMode,display}=require('./settings.cjs')
+const startup=loginSettings(app)
+const version=require('./package.json').version
+let checking,prepared,tray
+function bringForward(){
+  if(!win||win.isDestroyed())return
+  if(win.isMinimized())win.restore()
+  win.show()
+  win.focus()
+}
+function makeTray(){
+  if(tray)return
+  const item=new Tray(path.join(__dirname,'ui','pearl.ico'))
+  item.setToolTip('Sherex Pearl')
+  item.setContextMenu(Menu.buildFromTemplate([
+    {label:'Abrir Sherex Pearl',click:bringForward},
+    {label:'Ocultar janela',click:()=>win.hide()},
+    {type:'separator'},
+    {label:'Sair',click:()=>app.quit()}
+  ]))
+  item.on('click',bringForward)
+  tray=item
+}
+function restartUpdate(){
+  if(!prepared)throw Error('Não há uma atualização pronta.')
+  if(stops.size||creating||attempt)throw Error('Aguarda que as transferências e a ligação terminem antes de reiniciar.')
+  app.relaunch({args:[]})
+  app.quit()
+}
+async function checkUpdates(manual=false){
+  if(!app.isPackaged){
+    if(manual)throw Error('Abre Sherex Pearl.exe para procurar atualizações.')
+    return false
+  }
+  if(checking)throw Error('Já existe uma verificação em curso.')
+  if(prepared)return prepared
   checking=new AbortController()
   try{
-    const version=await require('./updates.cjs').check(path.join(app.getPath('userData'),'releases'),require('./package.json').version,
+    prepared=await require('./updates.cjs').check(path.join(app.getPath('userData'),'releases'),version,
       text=>{if(!win.isDestroyed())win.webContents.send('phase',text)},checking.signal)
-    if(version){
+    if(manual)return prepared||null
+    if(prepared){
       app.relaunch()
       app.quit()
       return true
     }
   }catch(err){
+    if(manual)throw Error(checking.signal.aborted?'Verificação cancelada.':'Não foi possível verificar ou instalar a atualização. Confirma a ligação e a disponibilidade da versão no GitHub.')
     if(!checking.signal.aborted)console.warn('Update skipped:',err.message)
   }finally{checking=null}
   return false
 }
 const actions={
-  update:checkUpdates,skipUpdate:()=>checking?.abort(),
+  settings:()=>({version,startup:startup.read(),prepared}),
+  saveStartup:options=>startup.save(options),
+  manualUpdate:()=>checkUpdates(true),restartUpdate,
+  update:()=>checkUpdates(false),skipUpdate:()=>checking?.abort(),
   auto,cancelAuto:()=>attempt?.cancel(),
   status:async launch=>({ip:ip(),names:await python(launch?'open':'status')}),
   join:()=>python('join'),
@@ -153,17 +175,33 @@ const actions={
     try{return await python('create')}finally{creating=false}
   },
   connect,disconnect,
-  copy(){if(!key||local!==ip())throw Error('Volta a ligar a rede.');clipboard.writeText(local+'/'+key)},
+  publish(){
+    if(!selection)throw Error('Escolhe ficheiros ou uma pasta.')
+    requireOnline().publish(selection)
+    selection=null
+  },
+  unshare:id=>server?.unshare(id),
+  download:ref=>requireOnline().download(ref),
   async choose(folder){
     const res=await dialog.showOpenDialog(win,{properties:folder?['openDirectory']:['openFile','multiSelections']})
     if(res.canceled)return
     selection=await transfer.collect(res.filePaths)
     return {name:selection.list[0].name,count:selection.list.length,total:selection.total}
   },
-  send,torrent,
+  torrent,
   stop(id){const j=jobs.find(x=>x.id===id);if(!stops.has(id))return;stops.get(id)();stops.delete(id);j.state='Cancelado'},
-  async folder(){await fs.mkdir(root(),{recursive:true});const error=await shell.openPath(root());if(error)throw Error(error)},
-  jobs:()=>({jobs,online:!!server&&ip()===local})
+  async folder(id){
+    if(id){
+      const job=jobs.find(j=>j.id===id)
+      if(!job?.location)throw Error('Destino indisponível.')
+      await fs.access(job.location)
+      shell.showItemInFolder(job.location)
+      return
+    }
+    const error=await shell.openPath(lastFolder||app.getPath('downloads'))
+    if(error)throw Error(error)
+  },
+  jobs:()=>({jobs,online:!!server&&ip()===local,shares:server?.view()})
 }
 if(!app.isPackaged&&process.argv.includes('--preview'))app.setPath('userData',path.resolve('.local/profile'))
 if(!app.requestSingleInstanceLock())app.quit()
@@ -174,7 +212,10 @@ else app.whenReady().then(()=>{
   })
   win=new BrowserWindow({show:false,icon:path.join(__dirname,"ui","pearl.ico"),width:1120,height:760,minWidth:840,minHeight:620,autoHideMenuBar:true,backgroundColor:'#101010',
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
-  win.once('ready-to-show',()=>win.show())
+  app.on('second-instance',(_,argv)=>{
+    if(!argv.some(v=>v.startsWith('--sherex-startup=')))bringForward()
+  })
+  win.once('ready-to-show',()=>display(win,launchMode(process.argv),makeTray))
   win.removeMenu()
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',e=>e.preventDefault())
@@ -184,3 +225,5 @@ else app.whenReady().then(()=>{
 })
 app.on('window-all-closed',()=>{disconnect();client?.destroy();app.quit()})
 
+
+app.on('will-quit',()=>tray?.destroy())

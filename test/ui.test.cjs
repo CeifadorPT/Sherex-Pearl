@@ -23,7 +23,7 @@ test('startup, setup, progress, success, tabs and theme with simulated VPN',asyn
  await pending
  assert.match(html(),/Ligação estabelecida/)
  await click('continue')
- assert.match(querySelector('article').innerHTML,/Copiar código/)
+ assert.match(querySelector('article').innerHTML,/Disponível na rede/)
  await click('tab-down')
  assert.match(querySelector('article').innerHTML,/Link magnet/)
  querySelector('#theme').onclick()
@@ -74,4 +74,35 @@ test('startup keeps the same loader through updates, VPN and success',async()=>{
  await tick(850)
  assert.equal(writes,2)
  assert.match(pending[1],/class="shell"/)
+})
+test('settings expose update status and save the selected login mode',async()=>{
+ const nodes={},handlers={},saved=[]
+ const querySelector=s=>nodes[s]??={innerHTML:'',setAttribute(){},classList:{toggle(){}}}
+ const pearl={
+   auto:async()=>{throw Error('offline')},
+   settings:async()=>({version:'0.2.2',startup:{available:true,enabled:false,mode:'normal'}}),
+   saveStartup:async data=>{saved.push({...data});return {...data,available:true}},
+   manualUpdate:async()=>null
+ }
+ const ctx={document:{querySelector,documentElement:querySelector('html'),addEventListener:(k,fn)=>handlers[k]=fn},
+   window:{pearl},localStorage:{},matchMedia:()=>({matches:false}),setTimeout:queueMicrotask,setInterval(){},clearTimeout(){}}
+ vm.runInNewContext(fs.readFileSync('ui/app.js','utf8'),ctx)
+ const click=action=>handlers.click({target:{closest:()=>({dataset:{do:action}})}})
+ await new Promise(setImmediate)
+ assert.match(querySelector('main').innerHTML,/tab-settings/)
+ await click('tab-settings')
+ await new Promise(setImmediate)
+ assert.match(querySelector('article').innerHTML,/Iniciar com o Windows/)
+ assert.equal(querySelector('#startupMode').disabled,true)
+ querySelector('#autostart').checked=true
+ await handlers.change({target:{id:'autostart'}})
+ assert.equal(querySelector('#startupMode').disabled,false)
+ querySelector('#startupMode').value='tray'
+ await handlers.change({target:{id:'startupMode'}})
+ assert.deepEqual(saved.at(-1),{enabled:true,mode:'tray'})
+ await click('manual-update')
+ assert.match(querySelector('#updateInfo').textContent,/mais recente/)
+ pearl.manualUpdate=async()=> '0.2.3'
+ await click('manual-update')
+ assert.equal(querySelector('#updateAction').textContent,'Reiniciar agora')
 })

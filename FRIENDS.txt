@@ -6,4 +6,10 @@ Abre Sherex Pearl.exe. O Python e as dependências já estão incluídos.
 A Pearl procura atualizações no GitHub ao abrir e tenta ligar-se à PearlSociety.
 
 A palavra-passe de entrada é pública. Confirma a origem de cada envio antes de aceitar.
-As transferências recebidas ficam em Downloads/Sherex Pearl.
+Escolhe o destino de cada descarga. Usa Mostrar na pasta para a localizar depois.
+
+Em Transferências, escolhe Ficheiros ou Pasta e clica em Partilhar.
+Todos na rede podem descarregar a seleção. Usa Parar partilha para terminar.
+Em Disponível na rede, clica em Descarregar apenas quando reconheceres a origem.
+A descoberta depende de anúncios UDP a cada 3 segundos. A porta é 48172 (UDP e TCP).
+Em Definições podes procurar atualizações e configurar o arranque com o Windows.

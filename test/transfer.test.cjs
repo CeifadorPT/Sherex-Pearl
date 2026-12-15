@@ -24,9 +24,9 @@ for(const mode of ['accept','deny','wrong code'])test(mode,{timeout:10000},async
     send(out,mode==='wrong code'?nonce():key,pack,()=>{}).finally(()=>out.end())])
   if(mode==='accept'){
     assert.equal(tx.status,'fulfilled',String(tx.reason))
-    assert.deepEqual(await fs.readFile(path.join(rx.value,'Álbum','ç.txt')),bytes)
-    assert.deepEqual(await fs.readdir(path.join(rx.value,'Álbum','empty')),[])
-    assert.equal((await fs.stat(path.join(rx.value,'Álbum','zero'))).size,0)
+    assert.deepEqual(await fs.readFile(path.join(rx.value,'ç.txt')),bytes)
+    assert.deepEqual(await fs.readdir(path.join(rx.value,'empty')),[])
+    assert.equal((await fs.stat(path.join(rx.value,'zero'))).size,0)
   }else{
     assert.equal(tx.status,'rejected')
     await assert.rejects(fs.stat(to))

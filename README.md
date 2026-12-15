@@ -9,8 +9,31 @@ A Windows x64 desktop app for Radmin VPN file transfers and BitTorrent downloads
 3. Extract the entire folder and open Sherex Pearl.exe. Python, Frida, pywinauto and Electron are included.
 
 The app joins PearlSociety automatically. The password in join.txt is intentionally public.
-Treat everyone on the VPN as untrusted. Only accept transfers you recognise. Share
-your per-session reception code privately. Do not expose unrelated services on the VPN.
+Treat everyone on the VPN as untrusted. Do not expose unrelated services on the VPN.
+
+## Sharing
+
+In Transferências choose Ficheiros or Pasta, then Partilhar. Keep the app open.
+Everyone with access to the broadcast can request the selection. Only share content
+you want them to receive. Parar partilha withdraws it and stops active sends.
+Available offers appear automatically. Select Descarregar to fetch one.
+Choose a filename for individual files, or a destination directory for a folder,
+selection of files or torrent. The dialog remembers the last directory for this session.
+Files are verified before being moved into place. Existing files are not overwritten.
+Use Mostrar na pasta to locate a completed download in Explorer.
+Offers are announced every three seconds over UDP 48172 on the Radmin subnet.
+Downloads use TCP 48172. Both devices need this protocol and a VPN that forwards
+subnet broadcasts. The network name filters announcements but does not authenticate
+other users. Names, file counts and sizes are visible to recipients. Offers expire
+after nine seconds without an announcement. No files are automatically downloaded.
+
+## Settings
+
+In Definições, enable Iniciar com o Windows and choose Janela completa, Minimizado
+or No tabuleiro do sistema. The setting is off by default. Launching the executable
+manually opens the window. A tray icon restores it when started in the background.
+If you move the portable folder, enable the option again from the new location.
+Procurar atualizações checks GitHub and prepares a verified update. Restart when ready.
 
 ## Updates
 

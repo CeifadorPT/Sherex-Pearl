@@ -37,7 +37,7 @@ if(fs.existsSync(app)){
 }
 fs.mkdirSync(app,{recursive:true})
 
-for(const name of ['main.cjs','radmin.cjs','magnet.cjs','preload.cjs','transfer.cjs','package.json','ui','bootstrap.cjs','updates.cjs','update-config.json','helper.cjs']){
+for(const name of ['destination.cjs','sharing.cjs','settings.cjs','main.cjs','radmin.cjs','magnet.cjs','preload.cjs','transfer.cjs','package.json','ui','bootstrap.cjs','updates.cjs','update-config.json','helper.cjs']){
   fs.cpSync(path.join(root,name),path.join(app,name),{recursive:true})
 }
 for(const [name,info] of Object.entries(lock.packages)){
