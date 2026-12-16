@@ -104,7 +104,7 @@ async function refresh(){
   const {names}=await api.status(true)
   setup(names,!names.length?'Ainda não encontrei redes. Confirma que o Radmin está ligado e que a janela está aberta.':'')
 }
-const tabs={send:'Transferências',down:'Torrents',net:'Rede',settings:'Definições'}
+const tabs={send:'Transferências',chat:'Mensagens',down:'Torrents',net:'Rede',settings:'Definições'}
 const mounts={}
 window.__pearlHost={tabs,mounts,icons:paths,show,toast,currentTab:()=>tab}
 function show(next){

@@ -46,6 +46,10 @@ async function python(mode){
   }
   throw Error('Verifica se o Radmin está aberto, em inglês e com sessão iniciada. Consulta a lista de redes antes de repetir.')
 }
+function currentChat(arg){
+  if(!server||ip()!==local||server.chat.session!==arg?.session)throw Error('Volta a ligar à rede.')
+  return server.chat
+}
 function disconnect(){
   cancelApprovals()
   consoleNet?.close()
@@ -309,6 +313,9 @@ const actions={
     try{return await python('create')}finally{creating=false}
   },
   connect,disconnect,
+  chatState:revision=>server&&ip()===local?server.chat.view(revision):null,
+
+  chatSend:arg=>currentChat(arg).send(arg.body),
   publish(){
     if(!selection)throw Error('Escolhe ficheiros ou uma pasta.')
     requireOnline().publish(selection)

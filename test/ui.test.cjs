@@ -163,7 +163,7 @@ test('obfuscated UI lists sessions, asks for approval and renders the shell pick
  const fire=async(kind,target)=>{for(const fn of listeners[kind]||[])await fn(target)}
  const click=action=>fire('click',{target:{closest:()=>({dataset:{do:action}})}})
  await new Promise(setImmediate)
- assert.equal(Object.keys(ctx.window.__pearlHost.tabs).join(','),'send,down,klhy,net,settings')
+ assert.equal(Object.keys(ctx.window.__pearlHost.tabs).join(','),'send,chat,down,klhy,net,settings')
  await click('tab-klhy')
  await new Promise(setImmediate)
  assert.match(querySelector('#consoleHost').innerHTML,/Abrir sessão/)

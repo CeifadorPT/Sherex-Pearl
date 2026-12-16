@@ -76,6 +76,10 @@ async function requestId(socket){
 async function open({address,netmask,name,chooseDestination,track,update,finish,fail,stops}){
   const target=broadcast(address,netmask)
   const book=catalogue(address,name)
+  const chat=require('./chat.cjs').room(book.area,address,packet=>new Promise((resolve,reject)=>{
+    if(closed)return reject(Error('Rede desligada.'))
+    udp.send(packet,transfer.port,target,err=>err?reject(err):resolve())
+  }))
   const udp=dgram.createSocket('udp4')
   const sockets=new Map(),downloading=new Set()
   let timer,closed=false,warning=''
@@ -121,6 +125,7 @@ async function open({address,netmask,name,chooseDestination,track,update,finish,
     clearInterval(timer)
     for(const id of book.mine.keys())unshare(id)
     closed=true
+    chat.close()
     for(const socket of sockets.keys())socket.destroy()
     try{udp.close()}catch{}
     tcp.close()
@@ -131,7 +136,11 @@ async function open({address,netmask,name,chooseDestination,track,update,finish,
     udp.bind(transfer.port,address)
     await once(udp,'listening')
     udp.setBroadcast(true)
-    udp.on('message',(buf,r)=>{if(r.port===transfer.port)book.accept(buf,r.address)})
+    udp.on('message',(buf,r)=>{
+      if(r.port!==transfer.port||!vpn(r.address)||r.address===address)return
+      if(buf[0]===0x50)chat.receive(buf,r.address)
+      else book.accept(buf,r.address)
+    })
     udp.on('error',()=>{warning='Não foi possível receber anúncios na VPN.'})
     tcp.on('error',()=>{warning='Ligação TCP indisponível. Volta a ligar a VPN.'})
     timer=setInterval(tick,interval)
@@ -162,7 +171,7 @@ async function open({address,netmask,name,chooseDestination,track,update,finish,
       .then(dir=>{if(!dir)throw Error('A partilha mudou.');job.location=dir;finish(job)})
       .catch(e=>fail(job,e)).finally(()=>{socket.end();downloading.delete(ref)})
   }
-  return {close,download,unshare,publish(pack){announce(book.publish(pack))},
+  return {chat,close,download,unshare,publish(pack){announce(book.publish(pack))},
     view(){return {...book.view(),warning,downloading:[...downloading]}}}
 }
 module.exports={open,catalogue,interval,broadcast,requestId}
